@@ -1,0 +1,144 @@
+name: Release WinRestore & Floxif-Vaccine
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release version tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
+      prerelease:
+        description: 'Mark as Pre-release'
+        required: false
+        default: false
+        type: boolean
+      draft:
+        description: 'Create as Draft release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Verify & Publish GitHub Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        shell: powershell
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}".Trim()
+          } else {
+            $tag = "${{ github.ref_name }}".Trim()
+          }
+          if (-not $tag) { throw "Release tag cannot be empty." }
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Release tag: $tag" -ForegroundColor Cyan
+
+      - name: Restore persistent MOK signing key (if configured in repository secrets)
+        shell: powershell
+        env:
+          MOK_PFX_BASE64: ${{ secrets.MOK_PFX_BASE64 }}
+          WNR_MOK_PASS: ${{ secrets.MOK_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:MOK_PFX_BASE64) {
+            Write-Host "Using persistent WinRestore-MOK.pfx from GitHub Secret..." -ForegroundColor Green
+            $pfxPath = Join-Path $PWD "WinRestore-MOK.pfx"
+            $cerPath = Join-Path $PWD "WinRestore-MOK.cer"
+            $pfxBytes = [Convert]::FromBase64String($env:MOK_PFX_BASE64.Trim())
+            [System.IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
+            $pass = if ($env:WNR_MOK_PASS) { $env:WNR_MOK_PASS } else { "WinRestoreMOK" }
+            $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $pass)
+            [System.IO.File]::WriteAllBytes($cerPath, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+          } else {
+            Write-Host "No MOK_PFX_BASE64 secret set; build.ps1 will generate a fresh matching 4096-bit MOK keypair for this release." -ForegroundColor Yellow
+          }
+
+      - name: Run recovery-core unit tests
+        shell: powershell
+        run: cargo test -p recovery-core
+
+      - name: Build Dual-Boot USB Builder & Standalone Vaccine
+        shell: powershell
+        env:
+          WNR_MOK_PASS: ${{ secrets.MOK_PFX_PASSWORD }}
+        run: powershell -ExecutionPolicy Bypass -File .\build.ps1
+
+      - name: Verify strict Windows 7 SP1-11 DLL imports
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dumpbin = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $dumpbin) { throw "dumpbin.exe not found on runner." }
+
+          $allowed = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll")
+          foreach ($exe in @("build\WinRestore-Builder.exe", "build\Floxif-Vaccine.exe")) {
+            $out = & $dumpbin /IMPORTS $exe
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin failed for $exe" }
+            $dlls = $out | ForEach-Object {
+              if ($_ -match '^\s+([A-Za-z0-9._-]+\.dll)\s*$') { $Matches[1] }
+            } | Sort-Object -Unique
+            foreach ($dll in $dlls) {
+              if ($allowed -notcontains $dll) {
+                throw "Windows 7 compatibility violation in $exe : unexpected DLL import '$dll'"
+              }
+            }
+          }
+          Write-Host "Win7 SP1 - Win11 native DLL import check PASSED!" -ForegroundColor Green
+
+      - name: Stage release files & generate SHA256SUMS.txt
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path release_assets | Out-Null
+          Copy-Item "build\WinRestore-Builder.exe" "release_assets\WinRestore-Builder.exe"
+          Copy-Item "build\Floxif-Vaccine.exe" "release_assets\Floxif-Vaccine.exe"
+          Copy-Item "WinRestore-MOK.cer" "release_assets\WinRestore-MOK.cer"
+
+          $lines = @()
+          foreach ($f in @("WinRestore-Builder.exe", "Floxif-Vaccine.exe", "WinRestore-MOK.cer")) {
+            $h = (Get-FileHash -Algorithm SHA256 "release_assets\$f").Hash.ToLowerInvariant()
+            $lines += "$h  $f"
+          }
+          $lines -join "`n" | Set-Content -Path "release_assets\SHA256SUMS.txt" -Encoding ASCII
+          Get-Content "release_assets\SHA256SUMS.txt"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: "WinRestore & Floxif-Vaccine ${{ steps.meta.outputs.tag }}"
+          draft: ${{ inputs.draft || false }}
+          prerelease: ${{ inputs.prerelease || false }}
+          generate_release_notes: true
+          body: |
+            ## Included Tools (Windows 7 SP1 – Windows 11 Native, `x86_64`)
+
+            | Asset | Purpose |
+            |---|---|
+            | **`WinRestore-Builder.exe`** | All-in-one USB recovery drive creator (**Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK**) with built-in 2-layer Floxif vaccine and startup SHA-256 self-integrity check. |
+            | **`Floxif-Vaccine.exe`** | Standalone **64 KB** 2-layer surgical vaccine against `Win32/Floxif.H` (`FloodFix` / `Pioneer`). Safe on clean PCs (preventive) and already-infected PCs (neutralizes active `symsrv.dll` & halts spreading). Zero background process; preserves signed drivers. |
+            | **`WinRestore-MOK.cer`** | Public DER certificate for UEFI Secure Boot MokManager enrollment (also embedded inside `WinRestore-Builder.exe` and copied to the USB root automatically). |
+            | **`SHA256SUMS.txt`** | Release SHA-256 checksums for verification. |
+
+            > **Integrity & Compatibility:** Both `.exe` files are pure `#![no_std]` Win32 binaries verified in CI to import only `KERNEL32.dll`, `USER32.dll`, `GDI32.dll`, and `ADVAPI32.dll` (zero CRT / Win8+ dependencies) and self-verify their sealed SHA-256 on startup.
+          files: |
+            release_assets/WinRestore-Builder.exe
+            release_assets/Floxif-Vaccine.exe
+            release_assets/WinRestore-MOK.cer
+            release_assets/SHA256SUMS.txt

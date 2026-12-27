@@ -1,0 +1,62 @@
+name: CI Build & Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Test, Build & Verify Win7 Imports
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run recovery-core unit tests
+        shell: powershell
+        run: cargo test -p recovery-core
+
+      - name: Build Dual-Boot USB Builder & Standalone Vaccine
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File .\build.ps1
+
+      - name: Verify strict Windows 7 SP1-11 DLL imports
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dumpbin = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $dumpbin) { throw "dumpbin.exe not found on runner." }
+
+          $allowed = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll")
+          foreach ($exe in @("build\WinRestore-Builder.exe", "build\Floxif-Vaccine.exe")) {
+            Write-Host "Checking imports for $exe ..." -ForegroundColor Cyan
+            $out = & $dumpbin /IMPORTS $exe
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin failed for $exe" }
+            $dlls = $out | ForEach-Object {
+              if ($_ -match '^\s+([A-Za-z0-9._-]+\.dll)\s*$') { $Matches[1] }
+            } | Sort-Object -Unique
+            Write-Host "  Imported DLLs: $($dlls -join ', ')"
+            if ($dlls.Count -eq 0) { throw "No imported DLLs parsed for $exe" }
+            foreach ($dll in $dlls) {
+              if ($allowed -notcontains $dll) {
+                throw "Windows 7 compatibility violation in $exe : unexpected DLL import '$dll'"
+              }
+            }
+          }
+          Write-Host "Win7 SP1 - Win11 native DLL import check PASSED!" -ForegroundColor Green
+
+      - name: Upload CI build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: winrestore-ci-build
+          path: |
+            build/WinRestore-Builder.exe
+            build/Floxif-Vaccine.exe
+          retention-days: 14

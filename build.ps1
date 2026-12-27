@@ -33,7 +33,7 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to build efi-app." }
 Write-Host "[3/6] Signing UEFI binary for Secure Boot Shim + MOK..." -ForegroundColor Yellow
 $mokPfx = Join-Path $PSScriptRoot "WinRestore-MOK.pfx"
 $mokCer = Join-Path $PSScriptRoot "WinRestore-MOK.cer"
-$mokPass = "WinRestoreMOK"
+$mokPass = if ($env:WNR_MOK_PASS) { $env:WNR_MOK_PASS } else { "WinRestoreMOK" }
 
 if (-not (Test-Path $mokPfx) -or -not (Test-Path $mokCer)) {
     Write-Host "  Generating persistent 4096-bit RSA MOK certificate (.\WinRestore-MOK.cer)..." -ForegroundColor Cyan

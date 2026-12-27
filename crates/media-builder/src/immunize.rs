@@ -351,7 +351,7 @@ fn apply_sddl_dacl(path: &str, sddl: &str, sec_flags: u32) -> Result<(), String>
     Ok(())
 }
 
-fn take_ownership_and_unlock(path: &str) {
+pub fn take_ownership_and_unlock(path: &str) {
     enable_privilege("SeTakeOwnershipPrivilege");
     enable_privilege("SeRestorePrivilege");
 

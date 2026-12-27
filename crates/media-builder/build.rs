@@ -239,5 +239,26 @@ fn main() {
                 bin
             );
         }
+
+        // Floxif-Scanner.exe: Windows 7+ native with ComCtl32 v6 Visual Styles + UAC manifest
+        let scanner_manifest = manifest_dir.join("scanner.manifest");
+        println!("cargo:rerun-if-changed={}", scanner_manifest.display());
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=/NODEFAULTLIB");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=/ENTRY:WinMainCRTStartup");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=/SUBSYSTEM:WINDOWS,6.01");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=kernel32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=user32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=gdi32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=advapi32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=comctl32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=comdlg32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=shell32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=ole32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=/MANIFEST:EMBED");
+        println!("cargo:rustc-link-arg-bin=Floxif-Scanner=/MANIFESTUAC:NO");
+        println!(
+            "cargo:rustc-link-arg-bin=Floxif-Scanner=/MANIFESTINPUT:{}",
+            scanner_manifest.display()
+        );
     }
 }

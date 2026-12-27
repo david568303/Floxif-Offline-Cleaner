@@ -39,9 +39,16 @@ pub const CREATE_ALWAYS: u32 = 2;
 pub const OPEN_EXISTING: u32 = 3;
 pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
 pub const FILE_ATTRIBUTE_READONLY: u32 = 0x0000_0001;
+pub const FILE_ATTRIBUTE_HIDDEN: u32 = 0x0000_0002;
 pub const FILE_ATTRIBUTE_SYSTEM: u32 = 0x0000_0004;
 pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
 pub const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFF_FFFF;
+pub const DRIVE_REMOVABLE: u32 = 2;
+pub const DRIVE_FIXED: u32 = 3;
+pub const DRIVE_REMOTE: u32 = 4;
+pub const DRIVE_CDROM: u32 = 5;
+pub const DRIVE_RAMDISK: u32 = 6;
 pub const FILE_FLAG_WRITE_THROUGH: u32 = 0x8000_0000;
 pub const FILE_BEGIN: u32 = 0;
 
@@ -164,6 +171,27 @@ pub const OUT_DEFAULT_PRECIS: u32 = 0;
 pub const CLIP_DEFAULT_PRECIS: u32 = 0;
 pub const CLEARTYPE_QUALITY: u32 = 5;
 pub const DEFAULT_PITCH: u32 = 0;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FILETIME {
+    pub dwLowDateTime: u32,
+    pub dwHighDateTime: u32,
+}
+
+#[repr(C)]
+pub struct WIN32_FIND_DATAW {
+    pub dwFileAttributes: u32,
+    pub ftCreationTime: FILETIME,
+    pub ftLastAccessTime: FILETIME,
+    pub ftLastWriteTime: FILETIME,
+    pub nFileSizeHigh: u32,
+    pub nFileSizeLow: u32,
+    pub dwReserved0: u32,
+    pub dwReserved1: u32,
+    pub cFileName: [u16; 260],
+    pub cAlternateFileName: [u16; 14],
+}
 
 #[repr(C)]
 pub struct CRITICAL_SECTION {
@@ -335,6 +363,16 @@ extern "system" {
         lpNewFileName: *const u16,
         dwFlags: u32,
     ) -> BOOL;
+    pub fn FindFirstFileW(
+        lpFileName: *const u16,
+        lpFindFileData: *mut WIN32_FIND_DATAW,
+    ) -> HANDLE;
+    pub fn FindNextFileW(
+        hFindFile: HANDLE,
+        lpFindFileData: *mut WIN32_FIND_DATAW,
+    ) -> BOOL;
+    pub fn FindClose(hFindFile: HANDLE) -> BOOL;
+    pub fn GetDriveTypeW(lpRootPathName: *const u16) -> u32;
     pub fn GetEnvironmentVariableW(
         lpName: *const u16,
         lpBuffer: *mut u16,

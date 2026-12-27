@@ -4,6 +4,7 @@ extern crate alloc;
 
 pub mod immunize;
 pub mod integrity;
+pub mod scanner;
 pub mod sha256;
 pub mod usb;
 pub mod win32_rt;

@@ -19,5 +19,10 @@ name = "Floxif-Vaccine"
 path = "src/vaccine_gui.rs"
 test = false
 
+[[bin]]
+name = "Floxif-Scanner"
+path = "src/scanner_gui.rs"
+test = false
+
 [dependencies]
 recovery-core = { path = "../recovery-core" }

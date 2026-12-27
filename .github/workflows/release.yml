@@ -86,6 +86,10 @@ jobs:
           WNR_MOK_PASS: ${{ secrets.MOK_PFX_PASSWORD }}
         run: powershell -ExecutionPolicy Bypass -File .\build.ps1
 
+      - name: Run media-builder & Floxif-Scanner end-to-end tests
+        shell: powershell
+        run: cargo test -p media-builder --lib
+
       - name: Verify strict Windows 7 SP1-11 DLL imports
         shell: powershell
         run: |
@@ -94,15 +98,22 @@ jobs:
             Select-Object -First 1 -ExpandProperty FullName
           if (-not $dumpbin) { throw "dumpbin.exe not found on runner." }
 
-          $allowed = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll")
-          foreach ($exe in @("build\WinRestore-Builder.exe", "build\Floxif-Vaccine.exe")) {
+          $allowedMinimal = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll")
+          $allowedScanner = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll", "COMCTL32.dll", "COMDLG32.dll", "SHELL32.dll", "ole32.dll", "OLE32.dll")
+          $targets = @(
+            @{ Path = "build\WinRestore-Builder.exe"; Allowed = $allowedMinimal },
+            @{ Path = "build\Floxif-Vaccine.exe";     Allowed = $allowedMinimal },
+            @{ Path = "build\Floxif-Scanner.exe";     Allowed = $allowedScanner }
+          )
+          foreach ($t in $targets) {
+            $exe = $t.Path
             $out = & $dumpbin /IMPORTS $exe
             if ($LASTEXITCODE -ne 0) { throw "dumpbin failed for $exe" }
             $dlls = $out | ForEach-Object {
               if ($_ -match '^\s+([A-Za-z0-9._-]+\.dll)\s*$') { $Matches[1] }
             } | Sort-Object -Unique
             foreach ($dll in $dlls) {
-              if ($allowed -notcontains $dll) {
+              if ($t.Allowed -notcontains $dll) {
                 throw "Windows 7 compatibility violation in $exe : unexpected DLL import '$dll'"
               }
             }
@@ -116,10 +127,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path release_assets | Out-Null
           Copy-Item "build\WinRestore-Builder.exe" "release_assets\WinRestore-Builder.exe"
           Copy-Item "build\Floxif-Vaccine.exe" "release_assets\Floxif-Vaccine.exe"
+          Copy-Item "build\Floxif-Scanner.exe" "release_assets\Floxif-Scanner.exe"
           Copy-Item "WinRestore-MOK.cer" "release_assets\WinRestore-MOK.cer"
 
           $lines = @()
-          foreach ($f in @("WinRestore-Builder.exe", "Floxif-Vaccine.exe", "WinRestore-MOK.cer")) {
+          foreach ($f in @("WinRestore-Builder.exe", "Floxif-Vaccine.exe", "Floxif-Scanner.exe", "WinRestore-MOK.cer")) {
             $h = (Get-FileHash -Algorithm SHA256 "release_assets\$f").Hash.ToLowerInvariant()
             $lines += "$h  $f"
           }
@@ -131,7 +143,7 @@ jobs:
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: "WinRestore & Floxif-Vaccine ${{ steps.meta.outputs.tag }}"
+          name: "WinRestore, Floxif-Scanner & Floxif-Vaccine ${{ steps.meta.outputs.tag }}"
           draft: ${{ inputs.draft || false }}
           prerelease: ${{ inputs.prerelease || false }}
           generate_release_notes: true
@@ -141,13 +153,15 @@ jobs:
             | Asset | Purpose |
             |---|---|
             | **`WinRestore-Builder.exe`** | All-in-one USB recovery drive creator (**Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK**) with built-in 2-layer Floxif vaccine and startup SHA-256 self-integrity check. |
+            | **`Floxif-Scanner.exe`** | Polished Windows 7–11 GUI Drive, Folder & Single-File disinfection scanner with color-coded threat table, O(1)-RAM lossless surgical repair, `.exe.dat` backup restoration, `.infected` quarantine (`MZ` disarm), and report export. |
             | **`Floxif-Vaccine.exe`** | Standalone **64 KB** 2-layer surgical vaccine against `Win32/Floxif.H` (`FloodFix` / `Pioneer`). Safe on clean PCs (preventive) and already-infected PCs (neutralizes active `symsrv.dll` & halts spreading). Zero background process; preserves signed drivers. |
             | **`WinRestore-MOK.cer`** | Public DER certificate for UEFI Secure Boot MokManager enrollment (also embedded inside `WinRestore-Builder.exe` and copied to the USB root automatically). |
             | **`SHA256SUMS.txt`** | Release SHA-256 checksums for verification. |
 
-            > **Integrity & Compatibility:** Both `.exe` files are pure `#![no_std]` Win32 binaries verified in CI to import only `KERNEL32.dll`, `USER32.dll`, `GDI32.dll`, and `ADVAPI32.dll` (zero CRT / Win8+ dependencies) and self-verify their sealed SHA-256 on startup.
+            > **Integrity & Compatibility:** All three `.exe` files are pure `#![no_std]` Win32 binaries verified in CI for strict Windows 7 SP1–11 native DLL imports (zero CRT / Win8+ dependencies) and self-verify their sealed SHA-256 on startup.
           files: |
             release_assets/WinRestore-Builder.exe
+            release_assets/Floxif-Scanner.exe
             release_assets/Floxif-Vaccine.exe
             release_assets/WinRestore-MOK.cer
             release_assets/SHA256SUMS.txt

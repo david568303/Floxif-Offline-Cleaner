@@ -127,6 +127,17 @@ Available both **built into `WinRestore-Builder.exe`** and as a **tiny standalon
 
 ---
 
+## Live Drive, Folder & File Disinfection Scanner (`Floxif-Scanner.exe`)
+
+Built as a lightweight **95.5 KB** Windows 7 SP1–11 native GUI (`ComCtl32 v6` Visual Styles, zero CRT dependencies) in `build\Floxif-Scanner.exe`, ideal for scanning & disinfecting secondary drives (`D:\`), external USB sticks, downloaded folders, or individual `.exe`/`.dll` files without rebooting:
+
+- **Flexible Target Picker:** Quick-select any mounted Drive, `Browse Folder...`, `Browse File...`, or paste any path directly.
+- **Read-Only Preview First:** Color-coded 4-column findings table (Status, Detection/Rule, Action, File Path) with 4 live summary counters (`PE Files Scanned`, `Repairable / Backups`, `Malware / Quarantine`, `Cleaned / Disinfected`).
+- **O(1)-RAM Atomic Disinfection:** Reuses `recovery-core`'s exact streaming `PatchedFloxifView` surgical repair engine (verifies the clean temp file via Authenticode / SHA-1 **before** replacing the original), restores clean `.exe.dat` backups, removes verified redundant `.dat` files, and safely quarantines unrepairable malware as `.infected` with disarmed `MZ` headers.
+- **Exportable Report:** Saves a complete `.txt` scan & disinfection log with SHA-1 verification digests.
+
+---
+
 ## Quick Start
 
 1. **Create the USB:** Run `build\WinRestore-Builder.exe` (auto-elevates as Admin) -> select your USB -> click **`Prepare USB Drive`**.
@@ -150,7 +161,7 @@ Available both **built into `WinRestore-Builder.exe`** and as a **tiny standalon
 | `crates/recovery-core` | `#![no_std]` offline engine: `floxif_pe.rs`, `authenticode.rs`, `ioc_cleaner.rs`, `ntfs.rs`, `ntfs_write.rs`, `ntfs_acl.rs`, `iso.rs`, `wim.rs`, `wim_decompress.rs`, `winver.rs`, `policy.rs`, `planner.rs`, `mbr.rs`, `sha1.rs`, `sha256.rs` |
 | `crates/efi-app` | `x86_64-unknown-uefi` pre-boot console application with `.sbat` section for Shim 16.1 + MOK Secure Boot |
 | `crates/bios-app` | `x86_64-unknown-none` Legacy BIOS Stage 1 MBR, Stage 2 long-mode trampoline, and 64-bit kernel (`INT 13h` + E820 heap) |
-| `crates/media-builder` | `#![no_std]` Win32 GUI USB builder (`build\WinRestore-Builder.exe`) & standalone 64 KB surgical vaccine (`build\Floxif-Vaccine.exe`) |
+| `crates/media-builder` | `#![no_std]` Win32 GUI USB builder (`build\WinRestore-Builder.exe`), live Drive/Folder/File disinfector (`build\Floxif-Scanner.exe`), and standalone 64 KB surgical vaccine (`build\Floxif-Vaccine.exe`) |
 | `build.ps1` / `build.bat` | One-command build, MOK Authenticode signing, payload embedding, and SHA-256 self-sealing |
 
 ---
@@ -167,7 +178,7 @@ Available both **built into `WinRestore-Builder.exe`** and as a **tiny standalon
 cargo test -p recovery-core
 ```
 
-### Build Everything (`build\WinRestore-Builder.exe` & `build\Floxif-Vaccine.exe`)
+### Build Everything (`build\WinRestore-Builder.exe`, `build\Floxif-Scanner.exe` & `build\Floxif-Vaccine.exe`)
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```

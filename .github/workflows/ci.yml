@@ -35,6 +35,10 @@ jobs:
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File .\build.ps1
 
+      - name: Run media-builder & Floxif-Scanner end-to-end tests
+        shell: powershell
+        run: cargo test -p media-builder --lib
+
       - name: Verify strict Windows 7 SP1-11 DLL imports
         shell: powershell
         run: |
@@ -43,8 +47,15 @@ jobs:
             Select-Object -First 1 -ExpandProperty FullName
           if (-not $dumpbin) { throw "dumpbin.exe not found on runner." }
 
-          $allowed = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll")
-          foreach ($exe in @("build\WinRestore-Builder.exe", "build\Floxif-Vaccine.exe")) {
+          $allowedMinimal = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll")
+          $allowedScanner = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll", "COMCTL32.dll", "COMDLG32.dll", "SHELL32.dll", "ole32.dll", "OLE32.dll")
+          $targets = @(
+            @{ Path = "build\WinRestore-Builder.exe"; Allowed = $allowedMinimal },
+            @{ Path = "build\Floxif-Vaccine.exe";     Allowed = $allowedMinimal },
+            @{ Path = "build\Floxif-Scanner.exe";     Allowed = $allowedScanner }
+          )
+          foreach ($t in $targets) {
+            $exe = $t.Path
             Write-Host "Checking imports for $exe ..." -ForegroundColor Cyan
             $out = & $dumpbin /IMPORTS $exe
             if ($LASTEXITCODE -ne 0) { throw "dumpbin failed for $exe" }
@@ -54,7 +65,7 @@ jobs:
             Write-Host "  Imported DLLs: $($dlls -join ', ')"
             if ($dlls.Count -eq 0) { throw "No imported DLLs parsed for $exe" }
             foreach ($dll in $dlls) {
-              if ($allowed -notcontains $dll) {
+              if ($t.Allowed -notcontains $dll) {
                 throw "Windows 7 compatibility violation in $exe : unexpected DLL import '$dll'"
               }
             }
@@ -68,4 +79,5 @@ jobs:
           path: |
             build/WinRestore-Builder.exe
             build/Floxif-Vaccine.exe
+            build/Floxif-Scanner.exe
           retention-days: 14

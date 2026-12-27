@@ -88,8 +88,8 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to build bios-kernel." }
 
 Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
 
-# 5. Build Win7-11 native EXEs (WinRestore-Builder.exe + standalone Floxif-Vaccine.exe)
-Write-Host "[5/6] Building WinRestore-Builder.exe & standalone Floxif-Vaccine.exe..." -ForegroundColor Yellow
+# 5. Build Win7-11 native EXEs (WinRestore-Builder.exe + Floxif-Vaccine.exe + Floxif-Scanner.exe)
+Write-Host "[5/6] Building WinRestore-Builder.exe, Floxif-Vaccine.exe & Floxif-Scanner.exe..." -ForegroundColor Yellow
 cargo build --package media-builder --release
 if ($LASTEXITCODE -ne 0) { throw "Failed to build media-builder." }
 
@@ -146,6 +146,7 @@ function Seal-SelfIntegrityExe {
 
 Seal-SelfIntegrityExe "target\release\WinRestore-Builder.exe" (Join-Path $buildDir "WinRestore-Builder.exe")
 Seal-SelfIntegrityExe "target\release\Floxif-Vaccine.exe" (Join-Path $buildDir "Floxif-Vaccine.exe")
+Seal-SelfIntegrityExe "target\release\Floxif-Scanner.exe" (Join-Path $buildDir "Floxif-Scanner.exe")
 
-Write-Host "`nBuild complete! Dual-Boot Builder + Standalone Vaccine in .\build\:" -ForegroundColor Green
+Write-Host "`nBuild complete! Dual-Boot Builder + Surgical Vaccine + File Scanner in .\build\:" -ForegroundColor Green
 Get-ChildItem $buildDir | Select-Object Name, @{Name='SizeKB';Expression={[math]::Round($_.Length/1KB,1)}} | Format-Table -AutoSize

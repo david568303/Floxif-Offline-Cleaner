@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="WinRestore USB Builder Logo">
+  <defs>
+    <linearGradient id="shieldFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E2736"/>
+      <stop offset="100%" stop-color="#0D1117"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58A6FF"/>
+      <stop offset="55%" stop-color="#2F81F7"/>
+      <stop offset="100%" stop-color="#1F6FEB"/>
+    </linearGradient>
+    <linearGradient id="leftWing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#79C0FF"/>
+      <stop offset="100%" stop-color="#2F81F7"/>
+    </linearGradient>
+    <linearGradient id="rightWing" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2EA043"/>
+      <stop offset="100%" stop-color="#56D364"/>
+    </linearGradient>
+    <linearGradient id="usbBadge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#388BFD"/>
+      <stop offset="100%" stop-color="#1F6FEB"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Main WinRestore Shield (slightly framed top-left to balance badge) -->
+  <g transform="translate(-8,-6) scale(0.90)">
+    <path d="M128 16 L220 48 L220 124 C220 179 180 218 128 240 C76 218 36 179 36 124 L36 48 Z"
+          fill="url(#shieldFill)" stroke="url(#rimGrad)" stroke-width="11" stroke-linejoin="round"/>
+    <path d="M128 31 L206 58 L206 124 C206 171 172 205 128 225 C84 205 50 171 50 124 L50 58 Z"
+          fill="none" stroke="#30363D" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M68 88 L92 88 L108 148 L124 106 L132 106 L138 122 L128 150 L116 178 L98 178 Z"
+          fill="url(#leftWing)"/>
+    <path d="M128 150 L140 178 L158 178 L188 88 L164 88 L148 148 L138 122 Z"
+          fill="url(#rightWing)"/>
+    <polygon points="128,51 138,61 128,71 118,61" fill="#58A6FF"/>
+  </g>
+
+  <!-- USB Badge (Bottom-Right) -->
+  <circle cx="186" cy="186" r="58" fill="#0D1117"/>
+  <circle cx="186" cy="186" r="50" fill="url(#usbBadge)"/>
+
+  <!-- Bold Minimalist USB Trident Symbol -->
+  <g fill="#FFFFFF" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Center vertical stem -->
+    <line x1="186" y1="214" x2="186" y2="156" stroke-width="6.5"/>
+    <!-- Top arrow head -->
+    <polygon points="186,144 176,159 196,159" stroke="none"/>
+    <!-- Root circle -->
+    <circle cx="186" cy="216" r="8.5" stroke="none"/>
+    <!-- Left branch to circle node -->
+    <path d="M186 200 L166 187 L166 173" fill="none" stroke-width="5.5"/>
+    <circle cx="166" cy="170" r="6.5" stroke="none"/>
+    <!-- Right branch to square node -->
+    <path d="M186 192 L206 180 L206 169" fill="none" stroke-width="5.5"/>
+    <rect x="200" y="160" width="12" height="12" rx="2" stroke="none"/>
+  </g>
+</svg>

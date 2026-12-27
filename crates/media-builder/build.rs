@@ -224,42 +224,50 @@ fn main() {
 
     #[cfg(target_env = "msvc")]
     {
-        // Compile Win32 application icon resource (assets/winrestore.ico -> winrestore.res)
-        let rc_file = manifest_dir.join("winrestore.rc");
-        let ico_file = workspace_root.join("assets").join("winrestore.ico");
-        let res_file = out_dir.join("winrestore.res");
-        println!("cargo:rerun-if-changed={}", rc_file.display());
-        println!("cargo:rerun-if-changed={}", ico_file.display());
-
-        let mut compiled_res: Option<PathBuf> = None;
-        if ico_file.exists() {
-            let kits_bin = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
-            let mut rc_exe: Option<PathBuf> = None;
-            if let Ok(entries) = fs::read_dir(kits_bin) {
-                let mut versions: Vec<PathBuf> = entries
-                    .filter_map(|e| e.ok().map(|x| x.path()))
-                    .filter(|p| p.join("x64").join("rc.exe").exists())
-                    .collect();
-                versions.sort();
-                if let Some(latest) = versions.pop() {
-                    rc_exe = Some(latest.join("x64").join("rc.exe"));
-                }
-            }
-            if let Some(rc) = rc_exe {
-                let status = std::process::Command::new(&rc)
-                    .arg("/nologo")
-                    .arg("/fo")
-                    .arg(&res_file)
-                    .arg(&rc_file)
-                    .status()
-                    .expect("failed to execute rc.exe");
-                assert!(status.success(), "rc.exe failed compiling winrestore.rc");
-                compiled_res = Some(res_file);
+        // Locate Windows SDK rc.exe to compile bespoke per-tool icons (.ico -> .res)
+        let kits_bin = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+        let mut rc_exe: Option<PathBuf> = None;
+        if let Ok(entries) = fs::read_dir(kits_bin) {
+            let mut versions: Vec<PathBuf> = entries
+                .filter_map(|e| e.ok().map(|x| x.path()))
+                .filter(|p| p.join("x64").join("rc.exe").exists())
+                .collect();
+            versions.sort();
+            if let Some(latest) = versions.pop() {
+                rc_exe = Some(latest.join("x64").join("rc.exe"));
             }
         }
 
+        let compile_icon_res = |stem: &str| -> Option<PathBuf> {
+            let rc_file = manifest_dir.join(format!("{}.rc", stem));
+            let ico_file = workspace_root.join("assets").join(format!("{}.ico", stem));
+            let res_file = out_dir.join(format!("{}.res", stem));
+            println!("cargo:rerun-if-changed={}", rc_file.display());
+            println!("cargo:rerun-if-changed={}", ico_file.display());
+            if !ico_file.exists() || !rc_file.exists() {
+                return None;
+            }
+            let rc = rc_exe.as_ref()?;
+            let status = std::process::Command::new(rc)
+                .arg("/nologo")
+                .arg("/fo")
+                .arg(&res_file)
+                .arg(&rc_file)
+                .status()
+                .expect("failed to execute rc.exe");
+            assert!(status.success(), "rc.exe failed compiling {}.rc", stem);
+            Some(res_file)
+        };
+
+        let builder_res = compile_icon_res("builder");
+        let vaccine_res = compile_icon_res("vaccine");
+        let scanner_res = compile_icon_res("scanner");
+
         // Pure Windows 7+ native Win32 binaries: ZERO CRT, ZERO VCRUNTIME140.dll, ZERO api-ms-win-core-synch-l1-2-0.dll!
-        for bin in ["WinRestore-Builder", "Floxif-Vaccine"] {
+        for (bin, icon_res) in [
+            ("WinRestore-Builder", &builder_res),
+            ("Floxif-Vaccine", &vaccine_res),
+        ] {
             println!("cargo:rustc-link-arg-bin={}=/NODEFAULTLIB", bin);
             println!("cargo:rustc-link-arg-bin={}=/ENTRY:WinMainCRTStartup", bin);
             println!("cargo:rustc-link-arg-bin={}=/SUBSYSTEM:WINDOWS,6.01", bin);
@@ -267,7 +275,7 @@ fn main() {
             println!("cargo:rustc-link-arg-bin={}=user32.lib", bin);
             println!("cargo:rustc-link-arg-bin={}=gdi32.lib", bin);
             println!("cargo:rustc-link-arg-bin={}=advapi32.lib", bin);
-            if let Some(ref res) = compiled_res {
+            if let Some(ref res) = icon_res {
                 println!("cargo:rustc-link-arg-bin={}={}", bin, res.display());
             }
             println!("cargo:rustc-link-arg-bin={}=/MANIFEST:EMBED", bin);
@@ -291,7 +299,7 @@ fn main() {
         println!("cargo:rustc-link-arg-bin=Floxif-Scanner=comdlg32.lib");
         println!("cargo:rustc-link-arg-bin=Floxif-Scanner=shell32.lib");
         println!("cargo:rustc-link-arg-bin=Floxif-Scanner=ole32.lib");
-        if let Some(ref res) = compiled_res {
+        if let Some(ref res) = scanner_res {
             println!("cargo:rustc-link-arg-bin=Floxif-Scanner={}", res.display());
         }
         println!("cargo:rustc-link-arg-bin=Floxif-Scanner=/MANIFEST:EMBED");

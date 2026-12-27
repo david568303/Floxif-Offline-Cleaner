@@ -23,6 +23,16 @@
 
 ---
 
+## Tool Suite (Windows 7 SP1 – Windows 11 Native, `x86_64`)
+
+| Icon | Tool | Role |
+| :---: |---|---|
+| <img src="docs/logo-builder.svg" width="52" height="52" alt="WinRestore-Builder USB Icon" /> | **`WinRestore-Builder.exe`** | Dual-Boot (**Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK**) USB recovery creator & non-destructive updater, with built-in 2-layer Floxif vaccine. |
+| <img src="docs/logo-scanner.svg" width="52" height="52" alt="Floxif-Scanner Lupa Icon" /> | **`Floxif-Scanner.exe`** | Live Windows GUI **Drive, Folder & File** disinfector with O(1)-RAM lossless surgical repair, `.exe.dat` backup restore, and `.infected` quarantine (`MZ` disarm). |
+| <img src="docs/logo-vaccine.svg" width="52" height="52" alt="Floxif-Vaccine Syringe Icon" /> | **`Floxif-Vaccine.exe`** | Standalone 2-layer surgical vaccine (`symsrv.dll\` NTFS lock + signed-only `AppInit_DLLs`). Safe on clean PCs & already-infected PCs to halt spreading immediately. |
+
+---
+
 ## Target Virus Profile: `Win32/Floxif.H`
 
 Engineered against the parasitic 32-bit PE file-infecting virus tracked across security vendors as:

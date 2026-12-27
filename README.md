@@ -36,7 +36,7 @@
       </a>
       <h4><code>WinRestore-Builder.exe</code></h4>
       <p><img src="https://img.shields.io/badge/Pre--Boot%20USB-BIOS%20%2B%20UEFI%20MOK-2F81F7?style=flat-square" alt="Pre-Boot USB" /></p>
-      <p>Creates &amp; updates the bare-metal recovery USB (Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK) with 7-layer hardware lock &amp; built-in vaccine.</p>
+      <p>Creates &amp; updates the bare-metal recovery USB (Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK) with 7-layer hardware lock &amp; self-integrity check.</p>
       <p><a href="#all-in-one-usb-builder-winrestore-builderexe"><b>Details</b></a> &nbsp;&middot;&nbsp; <a href="https://github.com/david568303/Floxif-Offline-Cleaner/releases/latest"><b>Download</b></a></p>
     </td>
     <td align="center" width="33%" valign="top">
@@ -51,13 +51,13 @@
     </td>
     <td align="center" width="33%" valign="top">
       <br/>
-      <a href="#pure-2-layer-surgical-floxif-vaccine-floxif-vaccineexe--built-in">
+      <a href="#pure-2-layer-surgical-floxif-vaccine-floxif-vaccineexe--pre-boot-offline-hardening">
         <img src="docs/logo-vaccine.svg" width="84" height="84" alt="Floxif-Vaccine Syringe Icon" />
       </a>
       <h4><code>Floxif-Vaccine.exe</code></h4>
       <p><img src="https://img.shields.io/badge/Permanent%20Patch-2--Layer%20Surgical-CF222E?style=flat-square" alt="Permanent Patch" /></p>
       <p>One-shot Win7–11 immunization (<code>symsrv.dll\</code> NTFS lock + signed-only <code>AppInit_DLLs</code>). Halts spreading on infected PCs; 0% CPU/RAM, reversible.</p>
-      <p><a href="#pure-2-layer-surgical-floxif-vaccine-floxif-vaccineexe--built-in"><b>Details</b></a> &nbsp;&middot;&nbsp; <a href="https://github.com/david568303/Floxif-Offline-Cleaner/releases/latest"><b>Download</b></a></p>
+      <p><a href="#pure-2-layer-surgical-floxif-vaccine-floxif-vaccineexe--pre-boot-offline-hardening"><b>Details</b></a> &nbsp;&middot;&nbsp; <a href="https://github.com/david568303/Floxif-Offline-Cleaner/releases/latest"><b>Download</b></a></p>
     </td>
   </tr>
 </table>
@@ -142,19 +142,18 @@ Reversing this exact layout restores infected files **bit-for-bit** back to thei
 
 | Feature | Details |
 |---|---|
-| **Windows 7 SP1 – Windows 11 Native** | Pure `#![no_std]` Win32 GUI (`subsystem 6.01`) importing **only** `KERNEL32.dll`, `USER32.dll`, `GDI32.dll`, and `ADVAPI32.dll` (zero CRT / Win8+ APIs) |
+| **Windows 7 SP1 – Windows 11 Native** | Pure `#![no_std]` Win32 GUI (`subsystem 6.01`, ComCtl32 v6 Visual Styles) importing **only** `KERNEL32`, `USER32`, `GDI32`, `ADVAPI32`, and `COMCTL32` (zero CRT / Win8+ APIs) |
 | **Single Self-Verifying EXE** | Embeds Microsoft-signed Shim 16.1 (`shimx64.efi`), MokManager (`mmx64.efi`), signed WinRestore EFI (`.sbat`), `WinRestore-MOK.cer`, and Legacy BIOS Stage 1/2/kernel with **startup SHA-256 self-integrity verification** |
 | **7-Layer Hardware Lock** | Excludes OS, internal, and self-hosted drives; logs full physical device identity (model, size, serial, UniqueId, bus, volumes); defaults format prompt to **No**; re-verifies hardware before every destructive write |
 | **Direct Kernel Partitioner** | Uses `DeviceIoControl` (`IOCTL_DISK_IS_WRITABLE`, `IOCTL_DISK_CREATE_DISK`, `IOCTL_DISK_SET_DRIVE_LAYOUT_EX`, `FindFirstVolumeW`, `SetVolumeMountPointW`) + `format.com` — **zero `diskpart.exe` / `vds.exe` dependency**, cleanly wiping Linux/ISO-hybrid LiveUSBs |
 | **OS-Aware USB Layout** | **Win10/11 & USB HDDs:** 2-partition Dual-Boot MBR (`128 MB FAT32 WINRESTORE` + `NTFS WINISOS` + BIOS gap). **Win7 removable USB sticks:** Single-Partition `NTFS WINISOS` + BIOS gap (bypasses Win7's 1-partition removable-USB limit so `>4 GiB` ISOs copy directly) |
 | **Non-Destructive Updater** | **`Update Boot Files (Keep ISOs)`** updates BIOS/UEFI boot payloads on an existing WinRestore USB without erasing copied `.iso` files |
-| **Built-In Surgical Floxif Vaccine** | One-click **`Immunize This PC`** (or `--immunize`) installs a 2-layer surgical vaccine on Windows 7–11 with **zero background process**, **zero global SRP/AutoPlay changes**, and **signed-driver preservation** (cleanly reversible via **`Undo Immunization`** / `--undo-immunize`) |
 
 ---
 
-## Pure 2-Layer Surgical Floxif Vaccine (`Floxif-Vaccine.exe` & Built-In)
+## Pure 2-Layer Surgical Floxif Vaccine (`Floxif-Vaccine.exe` + Pre-Boot Offline Hardening)
 
-Available both **built into `WinRestore-Builder.exe`** and as a **tiny standalone 64 KB native Windows 7 SP1–11 executable (`build\Floxif-Vaccine.exe`)** you can run once as Admin on **clean PCs** (preventive patch) OR **already-infected PCs** (immediately halts spreading while you prepare the offline USB):
+Available as a **tiny standalone native Windows 7 SP1–11 executable (`build\Floxif-Vaccine.exe`)** you can run once as Admin on **clean PCs** (preventive patch) OR **already-infected PCs** (immediately halts spreading while you prepare the offline USB), plus **offline `RequireSignedAppInit_DLLs = 1` hardening built directly into the booted Pre-Boot USB tool (`Immunize Windows (Offline)`)**:
 
 | Layer | OS-Native Mechanism | Why It Has Zero Side Effects |
 |---|---|---|
@@ -164,7 +163,6 @@ Available both **built into `WinRestore-Builder.exe`** and as a **tiny standalon
 **Standalone CLI (optional 1-shot deployment):**
 - `Floxif-Vaccine.exe --apply` *(add `--silent` for silent install)*
 - `Floxif-Vaccine.exe --undo` *(cleanly unlocks & removes both layers)*
-- `WinRestore-Builder.exe --immunize` / `--undo-immunize`
 
 > [!TIP]
 > Running `Floxif-Vaccine.exe` on an **already-infected** PC stops Floxif from loading `symsrv.dll` and spreading further across drives, then reboot and run the **offline WinRestore USB (`Full Clean & Restore (Auto)`)** to losslessly disinfect already-infected `.exe`/`.dll` files.
@@ -191,7 +189,7 @@ Built as a lightweight **95.5 KB** Windows 7 SP1–11 native GUI (`ComCtl32 v6` 
    - **Legacy BIOS:** Choose the USB in Legacy/CSM boot mode from your motherboard boot menu.
    - **UEFI Secure Boot:** Choose `UEFI: <USB>`. On first boot, **MokManager** opens -> **`Enroll key from disk`** -> select **`WinRestore-MOK.cer`** on the USB root -> confirm & reboot.
 5. **Disinfect & Restore:** Use **WASD / Arrow keys + Enter** -> select **`Full Clean & Restore (Auto)`** -> review the scan summary -> confirm **`Clean & Restore All Now`**.
-6. **Immunize & Verify:** Reboot into Windows (WinRestore never chain-loads Windows), open `WinRestore-Builder.exe` -> click **`Immunize This PC`** (or run `WinRestore-Builder.exe --immunize`) to permanently lock out `Win32/Floxif.H`, run a second-opinion scan (Windows Defender Offline / Malwarebytes), and check any secondary drives (`D:\`, external USBs) that were plugged into the infected machine.
+6. **Immunize & Verify:** Optionally select **`Immunize Windows (Offline)`** in the pre-boot menu to enforce `RequireSignedAppInit_DLLs = 1` offline, then reboot into Windows (WinRestore never chain-loads Windows), run **`Floxif-Vaccine.exe`** once to lock `Common Files\System\symsrv.dll\`, and scan any secondary drives (`D:\`, external USBs) with **`Floxif-Scanner.exe`**.
 
 > [!WARNING]
 > Because `Win32/Floxif` replicates across removable media (`T1091`), disconnect or separately scan any secondary drives/USBs that were previously attached to the infected PC before running executables from them.

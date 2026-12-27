@@ -1104,6 +1104,86 @@ pub fn neutralize_floxif_appinit_in_software<W: WriteAt + ?Sized>(
     Ok(keys_neutralized)
 }
 
+/// Offline pre-boot immunization: sets `RequireSignedAppInit_DLLs = 1` (64-bit & `WOW6432Node`)
+/// and clears any Floxif `symsrv.dll` `AppInit_DLLs` entry directly inside the offline
+/// `Windows\System32\config\SOFTWARE` hive (in-place, checksum-verified, zero cell resizing).
+pub fn harden_floxif_appinit_in_software<W: WriteAt + ?Sized>(
+    io: &mut W,
+) -> Result<crate::winver::OfflineHardeningPlan, RecoveryError> {
+    let software_path = r"Windows\System32\config\SOFTWARE";
+    let (plan, extents, logical_size) = {
+        let ntfs = NtfsVolume::open(&*io)?;
+        let safety = ntfs.check_safety_and_windows()?;
+        if !safety.is_safe_for_offline_write() {
+            return Err(RecoveryError::VolumeDirtyOrHibernated(
+                "NTFS volume is dirty or hibernated",
+            ));
+        }
+        let mft_id = ntfs.resolve_path(software_path)?;
+        let (extents, logical_size) = match ntfs.open_data_stream(mft_id)? {
+            crate::ntfs::NtfsDataStream::NonResident {
+                logical_size,
+                extents,
+                ..
+            } => (extents, logical_size),
+            crate::ntfs::NtfsDataStream::Resident(_) => {
+                return Ok(crate::winver::OfflineHardeningPlan::default());
+            }
+        };
+        let hive_reader = ntfs.open_file_reader(software_path)?;
+        let plan = crate::winver::plan_floxif_appinit_hardening(&hive_reader)?;
+        (plan, extents, logical_size)
+    };
+
+    if plan.patches.is_empty() {
+        return Ok(plan);
+    }
+
+    for patch in &plan.patches {
+        let mut cursor = patch.hive_offset;
+        let mut rem = patch.bytes.as_slice();
+        if cursor.saturating_add(rem.len() as u64) > logical_size {
+            return Err(RecoveryError::InvalidNtfs("Registry patch out of hive bounds"));
+        }
+        while !rem.is_empty() {
+            let mut ext_start = 0u64;
+            let mut written_chunk = false;
+            for ext in &extents {
+                let ext_end = ext_start + ext.length;
+                if cursor >= ext_start && cursor < ext_end {
+                    if ext.offset == u64::MAX {
+                        return Err(RecoveryError::InvalidNtfs("Sparse run in SOFTWARE hive"));
+                    }
+                    let in_ext = cursor - ext_start;
+                    let avail = (ext.length - in_ext).min(rem.len() as u64) as usize;
+                    write_all_at(io, ext.offset + in_ext, &rem[..avail])?;
+                    cursor += avail as u64;
+                    rem = &rem[avail..];
+                    written_chunk = true;
+                    break;
+                }
+                ext_start = ext_end;
+            }
+            if !written_chunk {
+                return Err(RecoveryError::InvalidNtfs("Failed to translate SOFTWARE hive offset"));
+            }
+        }
+    }
+    io.flush()?;
+
+    // Read-back verification: re-parse SOFTWARE and confirm 0 pending patches remain
+    let verify_ntfs = NtfsVolume::open(&*io)?;
+    let verify_hive = verify_ntfs.open_file_reader(software_path)?;
+    let check = crate::winver::plan_floxif_appinit_hardening(&verify_hive)?;
+    if !check.patches.is_empty() {
+        return Err(RecoveryError::IoError(
+            "Post-write SOFTWARE offline immunization verification failed",
+        ));
+    }
+
+    Ok(plan)
+}
+
 /// Result of quarantining an infected binary offline when no clean replacement exists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuarantineOutcome {

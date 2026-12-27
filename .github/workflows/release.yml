@@ -152,7 +152,7 @@ jobs:
 
             | Asset | Purpose |
             |---|---|
-            | **`WinRestore-Builder.exe`** | All-in-one USB recovery drive creator (**Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK**) with built-in 2-layer Floxif vaccine and startup SHA-256 self-integrity check. |
+            | **`WinRestore-Builder.exe`** | All-in-one USB recovery drive creator (**Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK**) with 7-layer hardware lock, non-destructive updater, and startup SHA-256 self-integrity check. The booted pre-boot tool also includes offline `RequireSignedAppInit_DLLs = 1` immunization. |
             | **`Floxif-Scanner.exe`** | Polished Windows 7–11 GUI Drive, Folder & Single-File disinfection scanner with color-coded threat table, O(1)-RAM lossless surgical repair, `.exe.dat` backup restoration, `.infected` quarantine (`MZ` disarm), and report export. |
             | **`Floxif-Vaccine.exe`** | Standalone **64 KB** 2-layer surgical vaccine against `Win32/Floxif.H` (`FloodFix` / `Pioneer`). Safe on clean PCs (preventive) and already-infected PCs (neutralizes active `symsrv.dll` & halts spreading). Zero background process; preserves signed drivers. |
             | **`WinRestore-MOK.cer`** | Public DER certificate for UEFI Secure Boot MokManager enrollment (also embedded inside `WinRestore-Builder.exe` and copied to the USB root automatically). |

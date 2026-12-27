@@ -397,6 +397,186 @@ pub fn plan_floxif_appinit_neutralization<R: ReadAt + ?Sized>(
     Ok(Some((patches, keys_neutralized)))
 }
 
+/// Summary of an offline `SOFTWARE` hive immunization check/plan (`RequireSignedAppInit_DLLs = 1`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OfflineHardeningPlan {
+    pub patches: Vec<HiveBytePatch>,
+    pub keys_hardened: usize,
+    pub already_hardened: usize,
+    pub appinit_cleared: usize,
+}
+
+/// Plans surgical in-place offline immunization inside `Windows\System32\config\SOFTWARE`:
+/// - Sets existing `RequireSignedAppInit_DLLs` DWORD (`0 -> 1`) on both 64-bit & `WOW6432Node`
+///   so Windows 7–11 refuses unsigned `AppInit_DLLs` injection while preserving signed drivers.
+/// - Also clears any malicious `symsrv.dll` entry from `AppInit_DLLs` (and sets `LoadAppInit_DLLs = 0`
+///   only if `AppInit_DLLs` was cleared).
+///
+/// Safety: refuses dirty hives (`seq1 != seq2` or bad `regf` checksum), never allocates or resizes
+/// hive cells, and updates `seq1 == seq2` + exact XOR-32 `regf` checksum.
+pub fn plan_floxif_appinit_hardening<R: ReadAt + ?Sized>(
+    hive: &R,
+) -> Result<OfflineHardeningPlan, RecoveryError> {
+    let mut plan = OfflineHardeningPlan::default();
+    if hive.size() < REGF_HBIN_BASE + 4096 {
+        return Ok(plan);
+    }
+    let mut base = [0u8; 512];
+    hive.read_exact_at(0, &mut base)?;
+    if &base[0..4] != b"regf" {
+        return Ok(plan);
+    }
+
+    let seq1 = u32::from_le_bytes(base[4..8].try_into().unwrap());
+    let seq2 = u32::from_le_bytes(base[8..12].try_into().unwrap());
+    let stored_cksum = u32::from_le_bytes(base[508..512].try_into().unwrap());
+    if seq1 != seq2 || compute_regf_checksum(&base[..508]) != stored_cksum {
+        return Err(RecoveryError::VolumeDirtyOrHibernated(
+            "SOFTWARE registry hive is dirty — shut down Windows cleanly first",
+        ));
+    }
+
+    let root_cell = u32::from_le_bytes(base[36..40].try_into().unwrap());
+    let key_paths: [&[&str]; 2] = [
+        &["Microsoft", "Windows NT", "CurrentVersion", "Windows"],
+        &["WOW6432Node", "Microsoft", "Windows NT", "CurrentVersion", "Windows"],
+    ];
+
+    for key_path in key_paths {
+        let mut cur_cell = root_cell;
+        let mut found = true;
+        for seg in key_path {
+            if let Some(next) = reg_find_subkey(hive, cur_cell, seg) {
+                cur_cell = next;
+            } else {
+                found = false;
+                break;
+            }
+        }
+        if !found {
+            continue;
+        }
+        let Some(nk) = reg_read_cell(hive, cur_cell) else {
+            continue;
+        };
+        if nk.len() < 44 || &nk[0..2] != b"nk" {
+            continue;
+        }
+        let val_count = u32::from_le_bytes(nk[36..40].try_into().unwrap()) as usize;
+        let val_list_off = u32::from_le_bytes(nk[40..44].try_into().unwrap());
+        if val_count == 0 || val_list_off == 0xFFFF_FFFF {
+            continue;
+        }
+        let Some(val_list) = reg_read_cell(hive, val_list_off) else {
+            continue;
+        };
+
+        let mut appinit_patch: Option<Vec<HiveBytePatch>> = None;
+        let mut load_appinit_patch: Option<HiveBytePatch> = None;
+
+        for i in 0..val_count {
+            let pos = i * 4;
+            if pos + 4 > val_list.len() {
+                break;
+            }
+            let vk_off = u32::from_le_bytes(val_list[pos..pos + 4].try_into().unwrap());
+            let Some(vk) = reg_read_cell(hive, vk_off) else {
+                continue;
+            };
+            if vk.len() < 20 || &vk[0..2] != b"vk" {
+                continue;
+            }
+            let name_len = u16::from_le_bytes([vk[2], vk[3]]) as usize;
+            let data_len_raw = u32::from_le_bytes(vk[4..8].try_into().unwrap());
+            let data_off = u32::from_le_bytes(vk[8..12].try_into().unwrap());
+            let data_type = u32::from_le_bytes(vk[12..16].try_into().unwrap());
+            let flags = u16::from_le_bytes([vk[16], vk[17]]);
+            if 20 + name_len > vk.len() {
+                continue;
+            }
+            let name_raw = &vk[20..20 + name_len];
+            let name = if (flags & 0x0001) != 0 {
+                name_raw.iter().map(|&b| b as char).collect::<String>()
+            } else {
+                decode_utf16le_trim_nul(name_raw)
+            };
+
+            let is_inline = (data_len_raw & 0x8000_0000) != 0;
+            let data_len = (data_len_raw & 0x7FFF_FFFF) as usize;
+            let vk_body_abs = REGF_HBIN_BASE + (vk_off as u64) + 4;
+
+            if name.eq_ignore_ascii_case("RequireSignedAppInit_DLLs")
+                && data_type == 4
+                && is_inline
+                && data_len == 4
+            {
+                if data_off == 1 {
+                    plan.already_hardened += 1;
+                } else {
+                    plan.patches.push(HiveBytePatch {
+                        hive_offset: vk_body_abs + 8,
+                        bytes: 1u32.to_le_bytes().to_vec(),
+                    });
+                    plan.keys_hardened += 1;
+                }
+            } else if name.eq_ignore_ascii_case("AppInit_DLLs")
+                && (data_type == 1 || data_type == 2)
+                && !is_inline
+            {
+                if let Some(cell) = reg_read_cell(hive, data_off) {
+                    let n = data_len.min(cell.len());
+                    let s = decode_utf16le_trim_nul(&cell[..n]);
+                    if s.to_ascii_lowercase().contains("symsrv.dll") {
+                        let data_abs = REGF_HBIN_BASE + (data_off as u64) + 4;
+                        appinit_patch = Some(vec![
+                            HiveBytePatch {
+                                hive_offset: data_abs,
+                                bytes: vec![0u8; n.max(2)],
+                            },
+                            HiveBytePatch {
+                                hive_offset: vk_body_abs + 4,
+                                bytes: 2u32.to_le_bytes().to_vec(),
+                            },
+                        ]);
+                    }
+                }
+            } else if name.eq_ignore_ascii_case("LoadAppInit_DLLs")
+                && data_type == 4
+                && is_inline
+                && data_len == 4
+                && data_off != 0
+            {
+                load_appinit_patch = Some(HiveBytePatch {
+                    hive_offset: vk_body_abs + 8,
+                    bytes: 0u32.to_le_bytes().to_vec(),
+                });
+            }
+        }
+
+        if let Some(mut ap) = appinit_patch {
+            plan.patches.append(&mut ap);
+            if let Some(lp) = load_appinit_patch {
+                plan.patches.push(lp);
+            }
+            plan.appinit_cleared += 1;
+        }
+    }
+
+    if !plan.patches.is_empty() {
+        let new_seq = seq1.wrapping_add(1);
+        base[4..8].copy_from_slice(&new_seq.to_le_bytes());
+        base[8..12].copy_from_slice(&new_seq.to_le_bytes());
+        let new_cksum = compute_regf_checksum(&base[..508]);
+        base[508..512].copy_from_slice(&new_cksum.to_le_bytes());
+        plan.patches.push(HiveBytePatch {
+            hive_offset: 0,
+            bytes: base.to_vec(),
+        });
+    }
+
+    Ok(plan)
+}
+
 /// Read-only helper: opens a registry key path inside an offline `regf` hive and returns
 /// a matching `REG_DWORD` value if present. Strictly read-only — never modifies any registry hive.
 pub fn read_hive_dword_value<R: ReadAt + ?Sized>(
@@ -1113,5 +1293,104 @@ mod tests {
         assert!(plan_floxif_appinit_neutralization(&SliceReader(&hive))
             .unwrap()
             .is_none());
+    }
+
+    #[test]
+    fn hardens_require_signed_appinit_dlls_in_regf_hive_offline() {
+        let mut hive = vec![0u8; 8192];
+        hive[0..4].copy_from_slice(b"regf");
+        hive[4..8].copy_from_slice(&3u32.to_le_bytes());
+        hive[8..12].copy_from_slice(&3u32.to_le_bytes());
+        hive[36..40].copy_from_slice(&0x020u32.to_le_bytes());
+        let cksum = compute_regf_checksum(&hive[..508]);
+        hive[508..512].copy_from_slice(&cksum.to_le_bytes());
+        hive[4096..4100].copy_from_slice(b"hbin");
+        hive[4104..4108].copy_from_slice(&4096u32.to_le_bytes());
+
+        let write_cell = |h: &mut [u8], off: u32, payload: &[u8]| {
+            let abs = 4096 + off as usize;
+            let total = (4 + payload.len() + 7) & !7;
+            h[abs..abs + 4].copy_from_slice(&(-(total as i32)).to_le_bytes());
+            h[abs + 4..abs + 4 + payload.len()].copy_from_slice(payload);
+        };
+        let make_nk = |name: &str, sub_cnt: u32, sub_list: u32, val_cnt: u32, val_list: u32| {
+            let mut b = vec![0u8; 76 + name.len()];
+            b[0..2].copy_from_slice(b"nk");
+            b[2..4].copy_from_slice(&0x0020u16.to_le_bytes());
+            b[20..24].copy_from_slice(&sub_cnt.to_le_bytes());
+            b[28..32].copy_from_slice(&sub_list.to_le_bytes());
+            b[36..40].copy_from_slice(&val_cnt.to_le_bytes());
+            b[40..44].copy_from_slice(&val_list.to_le_bytes());
+            b[72..74].copy_from_slice(&(name.len() as u16).to_le_bytes());
+            b[76..].copy_from_slice(name.as_bytes());
+            b
+        };
+        let make_li = |child: u32| {
+            let mut b = vec![0u8; 8];
+            b[0..2].copy_from_slice(b"li");
+            b[2..4].copy_from_slice(&1u16.to_le_bytes());
+            b[4..8].copy_from_slice(&child.to_le_bytes());
+            b
+        };
+        let make_vk = |name: &str, ty: u32, len_raw: u32, data_off: u32| {
+            let mut b = vec![0u8; 20 + name.len()];
+            b[0..2].copy_from_slice(b"vk");
+            b[2..4].copy_from_slice(&(name.len() as u16).to_le_bytes());
+            b[4..8].copy_from_slice(&len_raw.to_le_bytes());
+            b[8..12].copy_from_slice(&data_off.to_le_bytes());
+            b[12..16].copy_from_slice(&ty.to_le_bytes());
+            b[16..18].copy_from_slice(&0x0001u16.to_le_bytes());
+            b[20..].copy_from_slice(name.as_bytes());
+            b
+        };
+
+        write_cell(&mut hive, 0x020, &make_nk("ROOT", 1, 0x080, 0, 0xFFFF_FFFF));
+        write_cell(&mut hive, 0x080, &make_li(0x0A0));
+        write_cell(&mut hive, 0x0A0, &make_nk("Microsoft", 1, 0x100, 0, 0xFFFF_FFFF));
+        write_cell(&mut hive, 0x100, &make_li(0x120));
+        write_cell(&mut hive, 0x120, &make_nk("Windows NT", 1, 0x180, 0, 0xFFFF_FFFF));
+        write_cell(&mut hive, 0x180, &make_li(0x1A0));
+        write_cell(&mut hive, 0x1A0, &make_nk("CurrentVersion", 1, 0x200, 0, 0xFFFF_FFFF));
+        write_cell(&mut hive, 0x200, &make_li(0x220));
+        write_cell(&mut hive, 0x220, &make_nk("Windows", 0, 0xFFFF_FFFF, 2, 0x280));
+
+        let mut vlist = Vec::new();
+        vlist.extend_from_slice(&0x2A0u32.to_le_bytes());
+        vlist.extend_from_slice(&0x300u32.to_le_bytes());
+        write_cell(&mut hive, 0x280, &vlist);
+        // Existing signed driver keeps LoadAppInit_DLLs = 1; RequireSignedAppInit_DLLs starts at 0
+        write_cell(&mut hive, 0x2A0, &make_vk("RequireSignedAppInit_DLLs", 4, 0x8000_0004, 0));
+        write_cell(&mut hive, 0x300, &make_vk("LoadAppInit_DLLs", 4, 0x8000_0004, 1));
+
+        let plan = plan_floxif_appinit_hardening(&SliceReader(&hive)).unwrap();
+        assert_eq!(plan.keys_hardened, 1);
+        assert_eq!(plan.already_hardened, 0);
+        for p in plan.patches {
+            let off = p.hive_offset as usize;
+            hive[off..off + p.bytes.len()].copy_from_slice(&p.bytes);
+        }
+
+        // RequireSignedAppInit_DLLs is now 1, LoadAppInit_DLLs is PRESERVED (1), and checksum valid
+        assert_eq!(
+            read_hive_dword_value(
+                &SliceReader(&hive),
+                &["Microsoft", "Windows NT", "CurrentVersion", "Windows"],
+                "RequireSignedAppInit_DLLs"
+            )
+            .unwrap(),
+            Some(1)
+        );
+        assert_eq!(
+            read_hive_dword_value(
+                &SliceReader(&hive),
+                &["Microsoft", "Windows NT", "CurrentVersion", "Windows"],
+                "LoadAppInit_DLLs"
+            )
+            .unwrap(),
+            Some(1)
+        );
+        let plan2 = plan_floxif_appinit_hardening(&SliceReader(&hive)).unwrap();
+        assert_eq!(plan2.already_hardened, 1);
+        assert!(plan2.patches.is_empty());
     }
 }

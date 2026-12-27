@@ -125,6 +125,8 @@ fn bios_main(boot_drive: u8) -> ! {
         iso_items.push(String::from("Deep Floxif Scan (.exe.dat + Quarantine)"));
         let acl_idx = iso_items.len();
         iso_items.push(String::from("Fix Locked Permissions (ACLs)"));
+        let imm_idx = iso_items.len();
+        iso_items.push(String::from("Immunize Windows (Offline)"));
         let iso_start_idx = iso_items.len();
         for entry in &catalog {
             if let Some(ref err) = entry.inspect_error {
@@ -160,6 +162,10 @@ fn bios_main(boot_drive: u8) -> ! {
         }
         if choice == acl_idx {
             run_acl_permission_repair(selected_target);
+            continue;
+        }
+        if choice == imm_idx {
+            run_offline_immunize(selected_target);
             continue;
         }
         if choice == rescan_idx {
@@ -1617,6 +1623,63 @@ fn run_acl_permission_repair(target: Option<&DiscoveredWindowsTarget>) {
             vga::update_status_bar("", "");
             vga::print_err(&format!("Failed: {}", e));
         }
+    }
+    vga::wait_for_enter("Done");
+}
+
+fn run_offline_immunize(target: Option<&DiscoveredWindowsTarget>) {
+    vga::print_banner();
+    vga::print_section("Offline Floxif Immunization (SOFTWARE Hive Hardening)");
+
+    let Some(t) = target else {
+        vga::print_err("No target Windows NTFS partition detected.");
+        vga::wait_for_enter("Back");
+        return;
+    };
+    if t.volume_dirty || t.has_active_hiberfil {
+        vga::print_err("Target NTFS volume is DIRTY or HIBERNATED — shut down cleanly first.");
+        vga::wait_for_enter("Back");
+        return;
+    }
+
+    let hdr = [
+        String::from("Sets RequireSignedAppInit_DLLs = 1 offline in SOFTWARE hive"),
+        String::from("(64-bit & WOW6432Node) & clears any Floxif symsrv.dll AppInit entry."),
+        String::from("Preserves legitimately signed drivers (e.g. NVIDIA Optimus)."),
+    ];
+    let items = [
+        String::from("Apply Offline Immunization Now"),
+        String::from("Cancel"),
+    ];
+    if vga::select_menu(&hdr, "Immunize Windows (Offline)", &items) != 0 {
+        return;
+    }
+
+    vga::print_banner();
+    vga::print_section("Applying Offline Immunization...");
+    let mut writer = t.slice.open_writer();
+    match ntfs_write::harden_floxif_appinit_in_software(&mut writer) {
+        Ok(rep) => {
+            if rep.keys_hardened > 0 || rep.appinit_cleared > 0 {
+                vga::print_ok(&format!(
+                    "Hardened {} AppInit key(s) to RequireSignedAppInit_DLLs = 1 (verified).",
+                    rep.keys_hardened
+                ));
+                if rep.appinit_cleared > 0 {
+                    vga::print_ok(&format!("Cleared {} malicious symsrv.dll entry(s).", rep.appinit_cleared));
+                }
+            } else if rep.already_hardened > 0 {
+                vga::print_ok(&format!(
+                    "Already hardened ({} key(s) already RequireSignedAppInit_DLLs = 1).",
+                    rep.already_hardened
+                ));
+            } else {
+                vga::print_warn("RequireSignedAppInit_DLLs value not present in offline hive.");
+            }
+            vga::print_line("Tip: After booting Windows, run Floxif-Vaccine.exe once to also lock");
+            vga::print_line("     Common Files\\System\\symsrv.dll\\ with an NTFS kernel DACL.");
+        }
+        Err(e) => vga::print_err(&format!("Offline immunization failed: {}", e)),
     }
     vga::wait_for_enter("Done");
 }

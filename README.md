@@ -9,7 +9,8 @@
 [![Language: Rust](https://img.shields.io/badge/Rust-no__std%20bare--metal-orange?logo=rust)](https://www.rust-lang.org/)
 [![Architecture: x86_64](https://img.shields.io/badge/Arch-x86__64%20%28amd64%29-blue)](#workspace-architecture)
 [![Boot: Legacy BIOS + UEFI Secure Boot](https://img.shields.io/badge/Boot-BIOS%20%2B%20UEFI%20Shim%2016.1%20%2F%20MOK-brightgreen)](#quick-start)
-[![Builder: Windows 7-11 Native](https://img.shields.io/badge/USB%20Builder-Win7%20SP1%20--%20Win11%20Native-0078D6)](#all-in-one-usb-builder-winrestore-builderexe)
+[![Suite: Windows 7-11 Native](https://img.shields.io/badge/Windows%20Tools-Win7%20SP1%20--%20Win11%20Native-0078D6)](#main-tools)
+[![Latest Release](https://img.shields.io/github/v/release/david568303/Floxif-Offline-Cleaner?color=2EA043&label=Release)](https://github.com/david568303/Floxif-Offline-Cleaner/releases/latest)
 [![Target: Win32/Floxif.H](https://img.shields.io/badge/Target-Win32%2FFloxif.H%20%7C%20FloodFix.7%20%7C%20Pioneer-red)](#target-virus-profile-win32floxifh)
 
 </div>
@@ -23,13 +24,44 @@
 
 ---
 
-## Tool Suite (Windows 7 SP1 – Windows 11 Native, `x86_64`)
+## Main Tools
 
-| Icon | Tool | Role |
-| :---: |---|---|
-| <img src="docs/logo-builder.svg" width="52" height="52" alt="WinRestore-Builder USB Icon" /> | **`WinRestore-Builder.exe`** | Dual-Boot (**Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK**) USB recovery creator & non-destructive updater, with built-in 2-layer Floxif vaccine. |
-| <img src="docs/logo-scanner.svg" width="52" height="52" alt="Floxif-Scanner Lupa Icon" /> | **`Floxif-Scanner.exe`** | Live Windows GUI **Drive, Folder & File** disinfector with O(1)-RAM lossless surgical repair, `.exe.dat` backup restore, and `.infected` quarantine (`MZ` disarm). |
-| <img src="docs/logo-vaccine.svg" width="52" height="52" alt="Floxif-Vaccine Syringe Icon" /> | **`Floxif-Vaccine.exe`** | Standalone 2-layer surgical vaccine (`symsrv.dll\` NTFS lock + signed-only `AppInit_DLLs`). Safe on clean PCs & already-infected PCs to halt spreading immediately. |
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="33%" valign="top">
+      <br/>
+      <a href="#all-in-one-usb-builder-winrestore-builderexe">
+        <img src="docs/logo-builder.svg" width="84" height="84" alt="WinRestore-Builder USB Icon" />
+      </a>
+      <h4><code>WinRestore-Builder.exe</code></h4>
+      <p><img src="https://img.shields.io/badge/Pre--Boot%20USB-BIOS%20%2B%20UEFI%20MOK-2F81F7?style=flat-square" alt="Pre-Boot USB" /></p>
+      <p>Creates &amp; updates the bare-metal recovery USB (Legacy BIOS + UEFI Secure Boot Shim 16.1/MOK) with 7-layer hardware lock &amp; built-in vaccine.</p>
+      <p><a href="#all-in-one-usb-builder-winrestore-builderexe"><b>Details</b></a> &nbsp;&middot;&nbsp; <a href="https://github.com/david568303/Floxif-Offline-Cleaner/releases/latest"><b>Download</b></a></p>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <br/>
+      <a href="#live-drive-folder--file-disinfection-scanner-floxif-scannerexe">
+        <img src="docs/logo-scanner.svg" width="84" height="84" alt="Floxif-Scanner Lupa Icon" />
+      </a>
+      <h4><code>Floxif-Scanner.exe</code></h4>
+      <p><img src="https://img.shields.io/badge/Live%20Cleaner-Drive%20%7C%20Folder%20%7C%20File-2EA043?style=flat-square" alt="Live Cleaner" /></p>
+      <p>Windows 7–11 GUI cleaner for drives, USBs, folders &amp; files: O(1)-RAM surgical repair, <code>.exe.dat</code> restore &amp; <code>.infected</code> quarantine.</p>
+      <p><a href="#live-drive-folder--file-disinfection-scanner-floxif-scannerexe"><b>Details</b></a> &nbsp;&middot;&nbsp; <a href="https://github.com/david568303/Floxif-Offline-Cleaner/releases/latest"><b>Download</b></a></p>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <br/>
+      <a href="#pure-2-layer-surgical-floxif-vaccine-floxif-vaccineexe--built-in">
+        <img src="docs/logo-vaccine.svg" width="84" height="84" alt="Floxif-Vaccine Syringe Icon" />
+      </a>
+      <h4><code>Floxif-Vaccine.exe</code></h4>
+      <p><img src="https://img.shields.io/badge/Permanent%20Patch-2--Layer%20Surgical-CF222E?style=flat-square" alt="Permanent Patch" /></p>
+      <p>One-shot Win7–11 immunization (<code>symsrv.dll\</code> NTFS lock + signed-only <code>AppInit_DLLs</code>). Halts spreading on infected PCs; 0% CPU/RAM, reversible.</p>
+      <p><a href="#pure-2-layer-surgical-floxif-vaccine-floxif-vaccineexe--built-in"><b>Details</b></a> &nbsp;&middot;&nbsp; <a href="https://github.com/david568303/Floxif-Offline-Cleaner/releases/latest"><b>Download</b></a></p>
+    </td>
+  </tr>
+</table>
+</div>
 
 ---
 

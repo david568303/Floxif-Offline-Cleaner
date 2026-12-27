@@ -263,27 +263,42 @@ fn main() {
         let vaccine_res = compile_icon_res("vaccine");
         let scanner_res = compile_icon_res("scanner");
 
-        // Pure Windows 7+ native Win32 binaries: ZERO CRT, ZERO VCRUNTIME140.dll, ZERO api-ms-win-core-synch-l1-2-0.dll!
-        for (bin, icon_res) in [
-            ("WinRestore-Builder", &builder_res),
-            ("Floxif-Vaccine", &vaccine_res),
-        ] {
-            println!("cargo:rustc-link-arg-bin={}=/NODEFAULTLIB", bin);
-            println!("cargo:rustc-link-arg-bin={}=/ENTRY:WinMainCRTStartup", bin);
-            println!("cargo:rustc-link-arg-bin={}=/SUBSYSTEM:WINDOWS,6.01", bin);
-            println!("cargo:rustc-link-arg-bin={}=kernel32.lib", bin);
-            println!("cargo:rustc-link-arg-bin={}=user32.lib", bin);
-            println!("cargo:rustc-link-arg-bin={}=gdi32.lib", bin);
-            println!("cargo:rustc-link-arg-bin={}=advapi32.lib", bin);
-            if let Some(ref res) = icon_res {
-                println!("cargo:rustc-link-arg-bin={}={}", bin, res.display());
-            }
-            println!("cargo:rustc-link-arg-bin={}=/MANIFEST:EMBED", bin);
-            println!(
-                "cargo:rustc-link-arg-bin={}=/MANIFESTUAC:level='requireAdministrator' uiAccess='false'",
-                bin
-            );
+        // WinRestore-Builder.exe: Pure Windows 7+ native Win32 binary (ZERO CRT!)
+        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=/NODEFAULTLIB");
+        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=/ENTRY:WinMainCRTStartup");
+        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=/SUBSYSTEM:WINDOWS,6.01");
+        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=kernel32.lib");
+        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=user32.lib");
+        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=gdi32.lib");
+        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=advapi32.lib");
+        if let Some(ref res) = builder_res {
+            println!("cargo:rustc-link-arg-bin=WinRestore-Builder={}", res.display());
         }
+        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=/MANIFEST:EMBED");
+        println!(
+            "cargo:rustc-link-arg-bin=WinRestore-Builder=/MANIFESTUAC:level='requireAdministrator' uiAccess='false'"
+        );
+
+        // Floxif-Vaccine.exe: Windows 7+ native with ComCtl32 v6 Visual Styles + UAC manifest
+        let vaccine_manifest = manifest_dir.join("vaccine.manifest");
+        println!("cargo:rerun-if-changed={}", vaccine_manifest.display());
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=/NODEFAULTLIB");
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=/ENTRY:WinMainCRTStartup");
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=/SUBSYSTEM:WINDOWS,6.01");
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=kernel32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=user32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=gdi32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=advapi32.lib");
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=comctl32.lib");
+        if let Some(ref res) = vaccine_res {
+            println!("cargo:rustc-link-arg-bin=Floxif-Vaccine={}", res.display());
+        }
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=/MANIFEST:EMBED");
+        println!("cargo:rustc-link-arg-bin=Floxif-Vaccine=/MANIFESTUAC:NO");
+        println!(
+            "cargo:rustc-link-arg-bin=Floxif-Vaccine=/MANIFESTINPUT:{}",
+            vaccine_manifest.display()
+        );
 
         // Floxif-Scanner.exe: Windows 7+ native with ComCtl32 v6 Visual Styles + UAC manifest
         let scanner_manifest = manifest_dir.join("scanner.manifest");

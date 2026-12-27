@@ -1,0 +1,17 @@
+[package]
+name = "media-builder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Single self-contained, self-verifying Windows 7-11 native GUI USB maker with built-in BIOS + UEFI payloads"
+
+[lib]
+name = "media_builder"
+path = "src/lib.rs"
+
+[[bin]]
+name = "WinRestore-Builder"
+path = "src/gui.rs"
+test = false
+
+[dependencies]

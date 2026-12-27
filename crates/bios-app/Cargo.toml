@@ -1,0 +1,24 @@
+[package]
+name = "bios-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Legacy BIOS x86_64 bootable offline Windows recovery app (Stage 1 MBR + Stage 2 Long-Mode Loader + 64-bit Kernel)"
+
+[[bin]]
+name = "bios-stage1"
+path = "src/stage1.rs"
+test = false
+
+[[bin]]
+name = "bios-stage2"
+path = "src/stage2.rs"
+test = false
+
+[[bin]]
+name = "bios-kernel"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+recovery-core = { path = "../recovery-core" }

@@ -1,0 +1,14 @@
+[package]
+name = "efi-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "UEFI bootable offline Windows system file restoration utility (BOOTX64.EFI)"
+
+[[bin]]
+name = "winrestore-efi"
+path = "src/main.rs"
+
+[dependencies]
+recovery-core = { path = "../recovery-core" }
+uefi = { version = "0.42", features = ["alloc", "global_allocator", "panic_handler"] }

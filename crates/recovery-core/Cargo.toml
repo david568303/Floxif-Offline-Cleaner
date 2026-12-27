@@ -1,0 +1,10 @@
+[package]
+name = "recovery-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "no_std offline Windows system file recovery engine (ISO/UDF, WIM, NTFS, config-preserving policy)"
+
+[features]
+default = []
+std = []

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 834" width="1080" height="834">
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    </style>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6e7681"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="834" rx="12" fill="#0d1117" stroke="#21262d" stroke-width="1.2"/>
+  <text x="540.0" y="36" text-anchor="middle" font-size="18" font-weight="600" fill="#e6edf3">WinRestore — Offline Pre-Boot Scanning &amp; Disinfection Pipeline</text>
+  <text x="540.0" y="56" text-anchor="middle" font-size="12" fill="#7d8590">All 4 phases run before Windows ever boots, with cryptographic verification and strict config protection</text>
+  <rect x="190" y="76" width="700" height="52" rx="8" fill="#141a22" stroke="#3b5675" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="540.0" y="97.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#c9ddf2">Pre-Flight Safety Gate (Bare-Metal BIOS / UEFI — Windows Never Loads)</text>
+<text x="540.0" y="116.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Verifies NTFS $Volume dirty flag is clean and no active hiberfil.sys (Fast Startup) is present</text>
+<path d="M 540 128 L 540 154" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="30" y="154" width="1020" height="106" rx="10" fill="#11151c" stroke="#30363d" stroke-width="1.2" stroke-dasharray="5,4"/>
+<text x="48" y="176" font-size="12.5" font-weight="600" fill="#c9d1d9">PHASE 1 — Quick IOC Cleanup, AppInit_DLLs Neutralization &amp; Startup Persistence Audit</text>
+<rect x="46" y="188" width="315" height="58" rx="8" fill="#1b1619" stroke="#6e3b3f" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="203.5" y="202.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6c6c8">Delete Confirmed Virus Drops</text>
+<text x="203.5" y="221.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Common Files\System\symsrv.dll*,</text>
+<text x="203.5" y="240.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Temp\A1D26E2, executable autorun.inf</text>
+<rect x="382" y="188" width="315" height="58" rx="8" fill="#191621" stroke="#544370" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="539.5" y="202.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#d6cbe8">Clear Floxif AppInit_DLLs</text>
+<text x="539.5" y="221.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Zeroes symsrv.dll &amp; LoadAppInit_DLLs</text>
+<text x="539.5" y="240.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">in SOFTWARE (64-bit &amp; WOW6432Node)</text>
+<rect x="718" y="188" width="315" height="58" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="875.5" y="202.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6edf3">Read-Only Startup Audit</text>
+<text x="875.5" y="221.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Winlogon, IFEO, SYSTEM Services,</text>
+<text x="875.5" y="240.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Run/RunOnce, Startup folders, Tasks</text>
+<path d="M 540 260 L 540 288" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="30" y="288" width="1020" height="316" rx="10" fill="#11151c" stroke="#30363d" stroke-width="1.2" stroke-dasharray="5,4"/>
+<text x="48" y="310" font-size="12.5" font-weight="600" fill="#c9d1d9">PHASE 2 — Whole-Drive PE &amp; .exe.dat Scanner (Up to 250,000 PEs, Depth 24, Deduplicated Against Phase 1)</text>
+<rect x="46" y="326" width="234" height="64" rx="8" fill="#141d18" stroke="#345e45" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="163.0" y="343.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#c1e3ce">1. Clean .exe.dat / .dll.dat</text>
+<text x="163.0" y="362.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Valid PE + Clean Scan +</text>
+<text x="163.0" y="381.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Authenticode Not Tampered</text>
+<path d="M 163 390 L 163 418" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="46" y="418" width="234" height="68" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="163.0" y="437.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6edf3">Compare Streaming SHA-1</text>
+<text x="163.0" y="456.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Does surgically repaired .exe</text>
+<text x="163.0" y="475.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">match clean .dat bit-for-bit?</text>
+<path d="M 163 486 L 163 514" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="46" y="514" width="234" height="74" rx="8" fill="#141d18" stroke="#345e45" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="163.0" y="527.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#c1e3ce">Restore &amp; Remove .dat</text>
+<text x="163.0" y="546.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Match: surgical clean + wipe slack</text>
+<text x="163.0" y="565.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Other: full copy / rename orphan</text>
+<text x="163.0" y="584.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Delete .dat after SHA-1 verify</text>
+<rect x="298" y="326" width="234" height="64" rx="8" fill="#141a22" stroke="#3b5675" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="415.0" y="343.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#c9ddf2">2. Rule A2: Floxif Footer</text>
+<text x="415.0" y="362.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">7-invariant footer check +</text>
+<text x="415.0" y="381.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">XOR-decrypted MZ/PE symsrv.dll</text>
+<path d="M 415 390 L 415 418" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="298" y="418" width="234" height="68" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="415.0" y="437.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6edf3">Virtual PatchedFloxifView</text>
+<text x="415.0" y="456.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">O(1) RAM pre-write verification:</text>
+<text x="415.0" y="475.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Clean PE + Authenticode Intact</text>
+<path d="M 415 486 L 415 514" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="298" y="514" width="234" height="74" rx="8" fill="#141a22" stroke="#3b5675" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="415.0" y="527.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#c9ddf2">Surgical In-Place Repair</text>
+<text x="415.0" y="546.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Patch DD[5], .text, EP + wipe</text>
+<text x="415.0" y="565.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">~78 KB slack + read-back verify</text>
+<text x="415.0" y="584.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">(Corrupted -&gt; Quarantine fallback)</text>
+<rect x="550" y="326" width="244" height="64" rx="8" fill="#1b1619" stroke="#6e3b3f" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="672.0" y="343.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6c6c8">3. Confirmed Hit (A/A3/B/C)</text>
+<text x="672.0" y="362.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">FloodFix export, PEB shellcode</text>
+<text x="672.0" y="381.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">stub, or Broken Sig + 0xE9 JMP</text>
+<path d="M 672 390 L 672 418" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="550" y="418" width="244" height="68" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="672.0" y="437.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6edf3">Windows OS Protection Gate</text>
+<text x="672.0" y="456.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Never renames Windows System32</text>
+<text x="672.0" y="475.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">OS DLLs out from under Phase 4</text>
+<path d="M 672 486 L 672 514" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="550" y="514" width="244" height="74" rx="8" fill="#1b1619" stroke="#6e3b3f" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="672.0" y="527.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6c6c8">Quarantine as .infected</text>
+<text x="672.0" y="546.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Non-OS / FloodFix drops:</text>
+<text x="672.0" y="565.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">XOR 0x5A first 4 KiB PE header</text>
+<text x="672.0" y="584.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">+ $UpCase-sorted NTFS rename</text>
+<rect x="812" y="326" width="222" height="64" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="923.0" y="343.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6edf3">4. Clean Binary</text>
+<text x="923.0" y="362.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">No Floxif indicators and</text>
+<text x="923.0" y="381.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">valid PE / intact signature</text>
+<path d="M 923 390 L 923 514" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="812" y="514" width="222" height="74" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="923.0" y="527.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e6edf3">Untouched</text>
+<text x="923.0" y="546.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Zero bytes modified;</text>
+<text x="923.0" y="565.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">legitimate apps &amp; configs</text>
+<text x="923.0" y="584.0" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">remain 100% intact</text>
+<path d="M 540 604 L 540 634" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="90" y="634" width="900" height="68" rx="8" fill="#141a22" stroke="#3b5675" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="540.0" y="653.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#c9ddf2">PHASE 3 — Whole-Drive Offline NTFS ACL Unlocker ($Secure::$SDS MFT #9)</text>
+<text x="540.0" y="672.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Detects hostile ACCESS_DENIED_ACE &amp; empty DACLs across non-Windows folders -&gt; resets security_id to clean parent</text>
+<text x="540.0" y="691.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">and clears READONLY | HIDDEN | SYSTEM (strictly skips C:\Windows &amp; all NTFS reparse points / junctions)</text>
+<path d="M 540 702 L 540 732" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="90" y="732" width="900" height="74" rx="8" fill="#141d18" stroke="#345e45" stroke-width="1.3" filter="url(#shadow)"/>
+<text x="540.0" y="754.5" text-anchor="middle" font-size="13.5" font-weight="600" fill="#c1e3ce">PHASE 4 — Factory Windows OS Binary Restore (From Official Windows .iso on WINISOS)</text>
+<text x="540.0" y="773.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">Auto-matches OS edition -&gt; decompresses install.wim (LZX / XPRESS / XPRESS-Huffman) -&gt; compares existing C:\Windows</text>
+<text x="540.0" y="792.5" text-anchor="middle" font-size="12" font-weight="400" fill="#8b949e">binaries by SHA-1 -&gt; restores ONLY modified OS binaries with read-back verify (zero configs / hives / user files touched)</text>
+</svg>

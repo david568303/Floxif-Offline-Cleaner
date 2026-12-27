@@ -1,0 +1,26 @@
+# Private signing keys & secrets (NEVER commit!)
+WinRestore-MOK.pfx
+*.pfx
+*.p12
+*.key
+
+# Build outputs & Cargo artifacts
+/target/
+/build/
+*.log
+
+# Local ISO images & archive/sample files
+*.iso
+*.wim
+*.esd
+*.zip
+*.7z
+*.rar
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.vscode/
+.idea/

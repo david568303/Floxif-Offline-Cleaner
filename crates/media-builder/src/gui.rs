@@ -1,11 +1,11 @@
-//! `WinRestore-Builder.exe` — Pure `#![no_std]` **Windows 7 / 8 / 10 / 11 Native** Single-EXE
-//! USB Recovery Drive Maker & Permanent Floxif Immunization Patch
-//! (imports ONLY `kernel32.dll`, `user32.dll`, `gdi32.dll`, `advapi32.dll`!).
+//! `WinRestore-Builder.exe` — Polished **Windows 7 SP1 – Windows 11** Native Single-EXE
+//! Dual-Boot USB Recovery Drive Maker & Built-In 2-Layer Surgical Floxif Vaccine.
 //!
-//! - Zero `VCRUNTIME140.dll`, zero `api-ms-win-crt-*`, zero Windows 8+ `api-ms-win-core-synch-l1-2-0.dll`
-//! - Built-in UEFI Secure Boot (`Shim 16.1 + MOK + BOOTX64.EFI`) + Legacy BIOS (`LBA 0..N`) payloads
-//! - Built-in 2-layer surgical Win32/Floxif.H permanent vaccine (GUI + `--immunize`)
-//! - Embedded UAC `requireAdministrator` manifest + startup PE SHA-256 self-integrity verification
+//! - Pure `#![no_std]` Win32 GUI (`subsystem 6.01`, zero CRT, ComCtl32 v6 Visual Styles)
+//! - Imports ONLY `KERNEL32`, `USER32`, `GDI32`, `ADVAPI32`, `COMCTL32` (Win7 SP1–11 native)
+//! - Built-in UEFI Secure Boot (`Shim 16.1 + MokManager + MOK + signed BOOTX64.EFI`) + Legacy BIOS
+//! - Built-in 2-layer surgical Win32/Floxif.H vaccine (GUI + `--immunize` / `--undo-immunize`)
+//! - Embedded UAC `requireAdministrator` manifest + startup PE & EFI SHA-256 self-integrity check
 //! - 7-layer hardware-locked USB discovery (`DeviceIoControl`) + direct kernel partitioner
 
 #![no_std]
@@ -30,7 +30,7 @@ use media_builder::embedded_efi::{
     EMBEDDED_MM_SHA256, EMBEDDED_MOK_CER_BYTES, EMBEDDED_MOK_CER_SHA256, EMBEDDED_SHIM_BYTES,
     EMBEDDED_SHIM_SHA256,
 };
-use media_builder::immunize;
+use media_builder::immunize::{self, ImmunizationStatus};
 use media_builder::integrity::{verify_self_and_embedded_efi, IntegrityStatus};
 use media_builder::usb::{self, DualBootPayloads, UsbDiskInfo};
 use media_builder::win32_rt::*;
@@ -47,7 +47,6 @@ pub extern "C" fn __CxxFrameHandler3() -> i32 {
     0
 }
 
-// Standard x86_64 Windows stack probe for functions with >= 4 KiB stack frames.
 global_asm!(
     ".global __chkstk",
     "__chkstk:",
@@ -74,7 +73,6 @@ global_asm!(
     "  ret",
 );
 
-// Pure assembly memcpy/memmove/memset/memcmp (immune to LLVM LoopIdiomRecognize self-recursion!)
 global_asm!(
     ".global memcpy",
     "memcpy:",
@@ -207,7 +205,115 @@ fn panic(_info: &PanicInfo) -> ! {
 }
 
 // ============================================================================
-// GUI State & Win32 Window
+// Extra Win7+ Standard Win32 FFI (ComCtl32 v6 + GDI Painting)
+// ============================================================================
+
+#[allow(non_snake_case, non_camel_case_types)]
+mod builder_ffi {
+    use core::ffi::c_void;
+    use media_builder::win32_rt::{BOOL, HBRUSH, HGDIOBJ, HWND};
+
+    pub type HDC = *mut c_void;
+    pub type HPEN = *mut c_void;
+
+    pub const SM_CXSCREEN: i32 = 0;
+    pub const SM_CYSCREEN: i32 = 1;
+    pub const WM_PAINT: u32 = 0x000F;
+    pub const WM_CTLCOLORSTATIC: u32 = 0x0138;
+    pub const SS_LEFT: u32 = 0x0000;
+    pub const SS_ENDELLIPSIS: u32 = 0x4000;
+    pub const TRANSPARENT: i32 = 1;
+    pub const PS_SOLID: i32 = 0;
+    pub const DT_LEFT: u32 = 0x0000;
+    pub const DT_CENTER: u32 = 0x0001;
+    pub const DT_VCENTER: u32 = 0x0004;
+    pub const DT_SINGLELINE: u32 = 0x0020;
+
+    pub const ICC_PROGRESS_CLASS: u32 = 0x0000_0020;
+    pub const ICC_STANDARD_CLASSES: u32 = 0x0000_4000;
+    pub const PBS_SMOOTH: u32 = 0x01;
+    pub const PBS_MARQUEE: u32 = 0x08;
+    pub const PBM_SETRANGE32: u32 = 0x0406;
+    pub const PBM_SETPOS: u32 = 0x0402;
+    pub const PBM_SETMARQUEE: u32 = 0x040A;
+    pub const GWL_STYLE: i32 = -16;
+
+    pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
+        (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct RECT {
+        pub left: i32,
+        pub top: i32,
+        pub right: i32,
+        pub bottom: i32,
+    }
+
+    #[repr(C)]
+    pub struct PAINTSTRUCT {
+        pub hdc: HDC,
+        pub fErase: BOOL,
+        pub rcPaint: RECT,
+        pub fRestore: BOOL,
+        pub fIncUpdate: BOOL,
+        pub rgbReserved: [u8; 32],
+    }
+
+    #[repr(C)]
+    pub struct INITCOMMONCONTROLSEX {
+        pub dwSize: u32,
+        pub dwICC: u32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        pub fn GetSystemMetrics(nIndex: i32) -> i32;
+        pub fn BeginPaint(hWnd: HWND, lpPaint: *mut PAINTSTRUCT) -> HDC;
+        pub fn EndPaint(hWnd: HWND, lpPaint: *const PAINTSTRUCT) -> BOOL;
+        pub fn FillRect(hDC: HDC, lprc: *const RECT, hbr: HBRUSH) -> i32;
+        pub fn InvalidateRect(hWnd: HWND, lpRect: *const RECT, bErase: BOOL) -> BOOL;
+        pub fn SetWindowTextW(hWnd: HWND, lpString: *const u16) -> BOOL;
+        pub fn DrawTextW(
+            hdc: HDC,
+            lpchText: *const u16,
+            cchText: i32,
+            lprc: *mut RECT,
+            format: u32,
+        ) -> i32;
+        pub fn GetWindowLongPtrW(hWnd: HWND, nIndex: i32) -> isize;
+        pub fn SetWindowLongPtrW(hWnd: HWND, nIndex: i32, dwNewLong: isize) -> isize;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        pub fn CreateSolidBrush(color: u32) -> HBRUSH;
+        pub fn CreatePen(iStyle: i32, cWidth: i32, color: u32) -> HPEN;
+        pub fn SelectObject(hdc: HDC, h: HGDIOBJ) -> HGDIOBJ;
+        pub fn SetBkMode(hdc: HDC, mode: i32) -> i32;
+        pub fn SetTextColor(hdc: HDC, color: u32) -> u32;
+        pub fn RoundRect(
+            hdc: HDC,
+            left: i32,
+            top: i32,
+            right: i32,
+            bottom: i32,
+            width: i32,
+            height: i32,
+        ) -> BOOL;
+    }
+
+    #[link(name = "comctl32")]
+    extern "system" {
+        pub fn InitCommonControlsEx(picce: *const INITCOMMONCONTROLSEX) -> BOOL;
+    }
+}
+
+use builder_ffi::*;
+
+// ============================================================================
+// GUI State & Palette
 // ============================================================================
 
 const ID_USB_COMBO: usize = 101;
@@ -218,9 +324,23 @@ const ID_LOG_EDIT: usize = 105;
 const ID_IMMUNIZE: usize = 106;
 const ID_UNDO_IMMUNIZE: usize = 107;
 const ID_CHECK_IMMUNIZE: usize = 108;
+const ID_PROGRESS: usize = 109;
+const ID_STATUS_LABEL: usize = 110;
+const ID_HW_LABEL: usize = 111;
 
 const WM_APP_LOG: u32 = WM_APP + 1;
 const WM_APP_DONE: u32 = WM_APP + 2;
+
+const COL_BG: u32 = rgb(243, 246, 250);
+const COL_HEADER_BG: u32 = rgb(22, 27, 34);
+const COL_ACCENT_BLUE: u32 = rgb(47, 129, 247);
+const COL_CARD_BG: u32 = rgb(255, 255, 255);
+const COL_CARD_BORDER: u32 = rgb(216, 222, 228);
+const COL_TEXT_MUTED: u32 = rgb(101, 109, 118);
+const COL_GREEN: u32 = rgb(26, 127, 55);
+const COL_AMBER: u32 = rgb(191, 135, 0);
+const COL_RED: u32 = rgb(207, 34, 46);
+const COL_SLATE: u32 = rgb(110, 119, 129);
 
 struct GuiState {
     hwnd_usb_combo: HWND,
@@ -231,10 +351,21 @@ struct GuiState {
     hwnd_btn_immunize: HWND,
     hwnd_btn_undo_immunize: HWND,
     hwnd_btn_check_immunize: HWND,
+    hwnd_progress: HWND,
+    hwnd_status: HWND,
+    hwnd_hw_label: HWND,
+    font_title: HFONT,
+    font_sub: HFONT,
     font_normal: HFONT,
     font_bold: HFONT,
+    font_metric: HFONT,
     font_mono: HFONT,
+    brush_bg: HBRUSH,
     usb_disks: Vec<UsbDiskInfo>,
+    selected_idx: Option<usize>,
+    vaccine_status: ImmunizationStatus,
+    integrity_ok: bool,
+    integrity_badge: String,
     integrity_summary: String,
 }
 
@@ -286,9 +417,12 @@ fn take_shared_drive() -> Option<String> {
 }
 
 fn set_font(hwnd: HWND, font: HFONT) {
-    unsafe {
-        SendMessageW(hwnd, WM_SETFONT, font as WPARAM, 1);
-    }
+    unsafe { SendMessageW(hwnd, WM_SETFONT, font as WPARAM, 1) };
+}
+
+fn set_text(hwnd: HWND, text: &str) {
+    let w = to_wide(text);
+    unsafe { SetWindowTextW(hwnd, w.as_ptr()) };
 }
 
 fn append_log_ui(hwnd_log: HWND, line: &str) {
@@ -296,6 +430,29 @@ fn append_log_ui(hwnd_log: HWND, line: &str) {
     unsafe {
         SendMessageW(hwnd_log, EM_SETSEL, usize::MAX, isize::MAX);
         SendMessageW(hwnd_log, EM_REPLACESEL, 0, text.as_ptr() as LPARAM);
+    }
+}
+
+fn invalidate_cards(hwnd: HWND) {
+    let rc = RECT {
+        left: 0,
+        top: 68,
+        right: 780,
+        bottom: 132,
+    };
+    unsafe { InvalidateRect(hwnd, &rc, 1) };
+}
+
+fn set_progress_marquee(hwnd_pb: HWND, on: bool) {
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd_pb, GWL_STYLE) as u32;
+        if on {
+            SetWindowLongPtrW(hwnd_pb, GWL_STYLE, (style | PBS_MARQUEE) as isize);
+            SendMessageW(hwnd_pb, PBM_SETMARQUEE, 1, 30);
+        } else {
+            SendMessageW(hwnd_pb, PBM_SETMARQUEE, 0, 0);
+            SetWindowLongPtrW(hwnd_pb, GWL_STYLE, (style & !PBS_MARQUEE) as isize);
+        }
     }
 }
 
@@ -340,29 +497,58 @@ fn show_msg(parent: HWND, title: &str, body: &str, flags: u32) -> i32 {
     unsafe { MessageBoxW(parent, b.as_ptr(), t.as_ptr(), flags) }
 }
 
-fn log_selected_device() {
+fn log_selected_device(hwnd: HWND) {
     with_ui(|st| {
         let sel = unsafe { SendMessageW(st.hwnd_usb_combo, CB_GETCURSEL, 0, 0) } as isize;
         if sel >= 1 && ((sel - 1) as usize) < st.usb_disks.len() {
-            for line in st.usb_disks[(sel - 1) as usize].security_log_lines() {
+            let idx = (sel - 1) as usize;
+            st.selected_idx = Some(idx);
+            let d = &st.usb_disks[idx];
+            let serial = if d.serial_number.is_empty() {
+                "<none>"
+            } else {
+                &d.serial_number
+            };
+            let vols = if d.mounted_volumes.is_empty() {
+                "unmounted"
+            } else {
+                &d.mounted_volumes
+            };
+            set_text(
+                st.hwnd_hw_label,
+                &format!(
+                    "Hardware Lock: Disk #{} | {} | {} GB | Bus={} | Serial={} | Volumes=[{}]",
+                    d.number, d.friendly_name, d.size_gb, d.bus_type, serial, vols
+                ),
+            );
+            for line in d.security_log_lines() {
                 append_log_ui(st.hwnd_log, &line);
             }
         } else {
+            st.selected_idx = None;
+            set_text(
+                st.hwnd_hw_label,
+                "Hardware Lock: No USB selected (OS, internal & self-hosted drives excluded)",
+            );
             append_log_ui(
                 st.hwnd_log,
                 "[SELECTED DEVICE] None (select a USB drive from the dropdown)",
             );
         }
     });
+    invalidate_cards(hwnd);
 }
 
-fn refresh_usb_list() {
+fn refresh_usb_list(hwnd: HWND) {
     let result = usb::enumerate_usb_disks();
     with_ui(|st| {
-        unsafe {
-            SendMessageW(st.hwnd_usb_combo, CB_RESETCONTENT, 0, 0);
-        }
+        unsafe { SendMessageW(st.hwnd_usb_combo, CB_RESETCONTENT, 0, 0) };
         st.usb_disks.clear();
+        st.selected_idx = None;
+        set_text(
+            st.hwnd_hw_label,
+            "Hardware Lock: No USB selected (OS, internal & self-hosted drives excluded)",
+        );
 
         match result {
             Ok(disks) if disks.is_empty() => {
@@ -399,9 +585,7 @@ fn refresh_usb_list() {
                         SendMessageW(st.hwnd_usb_combo, CB_ADDSTRING, 0, label.as_ptr() as LPARAM);
                     }
                 }
-                unsafe {
-                    SendMessageW(st.hwnd_usb_combo, CB_SETCURSEL, 0, 0);
-                }
+                unsafe { SendMessageW(st.hwnd_usb_combo, CB_SETCURSEL, 0, 0) };
                 st.usb_disks = disks;
             }
             Err(e) => {
@@ -409,6 +593,7 @@ fn refresh_usb_list() {
             }
         }
     });
+    invalidate_cards(hwnd);
 }
 
 fn set_busy(busy: bool) {
@@ -418,6 +603,7 @@ fn set_busy(busy: bool) {
             EnableWindow(st.hwnd_btn_usb, enable);
             EnableWindow(st.hwnd_btn_update, enable);
             EnableWindow(st.hwnd_btn_refresh, enable);
+            EnableWindow(st.hwnd_usb_combo, enable);
             EnableWindow(st.hwnd_btn_immunize, enable);
             EnableWindow(st.hwnd_btn_undo_immunize, enable);
             EnableWindow(st.hwnd_btn_check_immunize, enable);
@@ -450,9 +636,10 @@ fn handle_immunize(hwnd: HWND) {
         for line in &logs {
             append_log_ui(st.hwnd_log, line);
         }
-        let st_now = immunize::check_immunization_status();
-        append_log_ui(st.hwnd_log, &st_now.summary_line());
+        st.vaccine_status = immunize::check_immunization_status();
+        append_log_ui(st.hwnd_log, &st.vaccine_status.summary_line());
     });
+    invalidate_cards(hwnd);
 
     match res {
         Ok(rep) => {
@@ -511,9 +698,10 @@ fn handle_undo_immunize(hwnd: HWND) {
         for line in &logs {
             append_log_ui(st.hwnd_log, line);
         }
-        let st_now = immunize::check_immunization_status();
-        append_log_ui(st.hwnd_log, &st_now.summary_line());
+        st.vaccine_status = immunize::check_immunization_status();
+        append_log_ui(st.hwnd_log, &st.vaccine_status.summary_line());
     });
+    invalidate_cards(hwnd);
 
     match res {
         Ok(()) => {
@@ -531,9 +719,10 @@ fn handle_undo_immunize(hwnd: HWND) {
     }
 }
 
-fn handle_check_immunize() {
+fn handle_check_immunize(hwnd: HWND) {
     let st_now = immunize::check_immunization_status();
     with_ui(|st| {
+        st.vaccine_status = st_now.clone();
         append_log_ui(st.hwnd_log, &st_now.summary_line());
         append_log_ui(
             st.hwnd_log,
@@ -556,6 +745,7 @@ fn handle_check_immunize() {
             ),
         );
     });
+    invalidate_cards(hwnd);
 }
 
 struct WorkerArgs {
@@ -708,6 +898,18 @@ fn start_usb_action(hwnd: HWND, update_only: bool) {
     }
 
     set_busy(true);
+    with_ui(|st| {
+        set_progress_marquee(st.hwnd_progress, true);
+        set_text(
+            st.hwnd_status,
+            if update_only {
+                "Updating Dual-Boot BIOS + UEFI payloads (keeping ISOs)..."
+            } else {
+                "Hardware-locked partitioning, formatting & writing boot payloads..."
+            },
+        );
+    });
+
     let args = Box::new(WorkerArgs {
         hwnd_raw: hwnd as usize,
         disk,
@@ -717,6 +919,10 @@ fn start_usb_action(hwnd: HWND, update_only: bool) {
     let th = unsafe { CreateThread(null(), 0, usb_worker_thread, raw, 0, null_mut()) };
     if th.is_null() {
         unsafe { drop(Box::from_raw(raw as *mut WorkerArgs)) };
+        with_ui(|st| {
+            set_progress_marquee(st.hwnd_progress, false);
+            set_text(st.hwnd_status, "Failed to start worker thread.");
+        });
         set_busy(false);
         show_msg(
             hwnd,
@@ -729,6 +935,181 @@ fn start_usb_action(hwnd: HWND, update_only: bool) {
     }
 }
 
+// ============================================================================
+// Custom Painting (Dark-Slate Header Banner + 3 Live Status Cards)
+// ============================================================================
+
+fn paint_window(hwnd: HWND) {
+    let mut ps: PAINTSTRUCT = unsafe { core::mem::zeroed() };
+    let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
+
+    with_ui(|st| unsafe {
+        // 1. Dark-Slate Top Header Banner (0..64) + Sapphire Accent Bar (64..67)
+        let rc_hdr = RECT {
+            left: 0,
+            top: 0,
+            right: 780,
+            bottom: 64,
+        };
+        let br_hdr = CreateSolidBrush(COL_HEADER_BG);
+        FillRect(hdc, &rc_hdr, br_hdr);
+        DeleteObject(br_hdr);
+
+        let rc_acc = RECT {
+            left: 0,
+            top: 64,
+            right: 780,
+            bottom: 67,
+        };
+        let br_acc = CreateSolidBrush(COL_ACCENT_BLUE);
+        FillRect(hdc, &rc_acc, br_acc);
+        DeleteObject(br_acc);
+
+        SetBkMode(hdc, TRANSPARENT);
+        let old_font = SelectObject(hdc, st.font_title);
+        SetTextColor(hdc, rgb(255, 255, 255));
+        let mut rc_t = RECT {
+            left: 20,
+            top: 10,
+            right: 560,
+            bottom: 36,
+        };
+        let t_w = to_wide("WinRestore USB Builder");
+        DrawTextW(hdc, t_w.as_ptr(), -1, &mut rc_t, DT_LEFT | DT_SINGLELINE);
+
+        SelectObject(hdc, st.font_sub);
+        SetTextColor(hdc, rgb(158, 172, 188));
+        let mut rc_s = RECT {
+            left: 20,
+            top: 38,
+            right: 560,
+            bottom: 58,
+        };
+        let s_w = to_wide(
+            "Dual-Boot Legacy BIOS + UEFI Secure Boot (Shim 16.1 / MOK) Creator  |  Win7-11 Native",
+        );
+        DrawTextW(hdc, s_w.as_ptr(), -1, &mut rc_s, DT_LEFT | DT_SINGLELINE);
+
+        // Integrity Badge Pill
+        let pill_col = if st.integrity_ok { COL_GREEN } else { COL_RED };
+        let br_pill = CreateSolidBrush(pill_col);
+        let pen_pill = CreatePen(PS_SOLID, 1, pill_col);
+        let ob = SelectObject(hdc, br_pill);
+        let op = SelectObject(hdc, pen_pill);
+        RoundRect(hdc, 566, 18, 728, 46, 10, 10);
+        SelectObject(hdc, ob);
+        SelectObject(hdc, op);
+        DeleteObject(br_pill);
+        DeleteObject(pen_pill);
+
+        SelectObject(hdc, st.font_bold);
+        SetTextColor(hdc, rgb(255, 255, 255));
+        let mut rc_p = RECT {
+            left: 566,
+            top: 18,
+            right: 728,
+            bottom: 46,
+        };
+        let p_w = to_wide(&st.integrity_badge);
+        DrawTextW(
+            hdc,
+            p_w.as_ptr(),
+            -1,
+            &mut rc_p,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+        );
+
+        // 2. Three Live Status Cards (y = 76..126)
+        let (usb_col, usb_val) = match st.selected_idx.and_then(|i| st.usb_disks.get(i)) {
+            Some(d) => (COL_GREEN, format!("Disk #{} ({} GB)", d.number, d.size_gb)),
+            None => (
+                COL_SLATE,
+                if st.usb_disks.is_empty() {
+                    String::from("No USB Found")
+                } else {
+                    format!("{} USB Ready", st.usb_disks.len())
+                },
+            ),
+        };
+
+        let (vax_col, vax_val) = if st.vaccine_status.live_symsrv_file_present {
+            (COL_RED, String::from("LIVE DROP!"))
+        } else if st.vaccine_status.active_layers() == 2 {
+            (COL_GREEN, String::from("ACTIVE (2/2)"))
+        } else if st.vaccine_status.active_layers() == 1 {
+            (COL_AMBER, String::from("PARTIAL (1/2)"))
+        } else {
+            (COL_SLATE, String::from("NOT INSTALLED"))
+        };
+
+        let cards: [(&str, String, u32); 3] = [
+            ("BOOT PAYLOADS", String::from("BIOS + UEFI MOK"), COL_ACCENT_BLUE),
+            ("TARGET USB DRIVE", usb_val, usb_col),
+            ("LOCAL PC VACCINE", vax_val, vax_col),
+        ];
+
+        let card_w = 228;
+        let gap = 13;
+        let start_x = 18;
+        let br_card = CreateSolidBrush(COL_CARD_BG);
+        let pen_border = CreatePen(PS_SOLID, 1, COL_CARD_BORDER);
+
+        for (i, (label, val, accent)) in cards.iter().enumerate() {
+            let x = start_x + (i as i32) * (card_w + gap);
+            let y = 76;
+            let h = 48;
+
+            let obc = SelectObject(hdc, br_card);
+            let opc = SelectObject(hdc, pen_border);
+            RoundRect(hdc, x, y, x + card_w, y + h, 8, 8);
+            SelectObject(hdc, obc);
+            SelectObject(hdc, opc);
+
+            let rc_bar = RECT {
+                left: x + 1,
+                top: y + 1,
+                right: x + 6,
+                bottom: y + h - 1,
+            };
+            let br_a = CreateSolidBrush(*accent);
+            FillRect(hdc, &rc_bar, br_a);
+            DeleteObject(br_a);
+
+            SelectObject(hdc, st.font_sub);
+            SetTextColor(hdc, COL_TEXT_MUTED);
+            let mut rc_l = RECT {
+                left: x + 15,
+                top: y + 6,
+                right: x + card_w - 8,
+                bottom: y + 22,
+            };
+            let lw = to_wide(label);
+            DrawTextW(hdc, lw.as_ptr(), -1, &mut rc_l, DT_LEFT | DT_SINGLELINE);
+
+            SelectObject(hdc, st.font_metric);
+            SetTextColor(hdc, *accent);
+            let mut rc_v = RECT {
+                left: x + 15,
+                top: y + 22,
+                right: x + card_w - 8,
+                bottom: y + h - 4,
+            };
+            let vw = to_wide(val);
+            DrawTextW(hdc, vw.as_ptr(), -1, &mut rc_v, DT_LEFT | DT_SINGLELINE);
+        }
+
+        DeleteObject(br_card);
+        DeleteObject(pen_border);
+        SelectObject(hdc, old_font);
+    });
+
+    unsafe { EndPaint(hwnd, &ps) };
+}
+
+// ============================================================================
+// Main Window Procedure
+// ============================================================================
+
 unsafe extern "system" fn wnd_proc(
     hwnd: HWND,
     msg: u32,
@@ -737,99 +1118,149 @@ unsafe extern "system" fn wnd_proc(
 ) -> LRESULT {
     match msg {
         WM_CREATE => {
-            let font_name = to_wide("Segoe UI");
+            let segoe = to_wide("Segoe UI");
+            let font_title = CreateFontW(
+                -22, 0, 0, 0, 700, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, segoe.as_ptr(),
+            );
+            let font_sub = CreateFontW(
+                -11, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, segoe.as_ptr(),
+            );
             let font_normal = CreateFontW(
                 -14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, font_name.as_ptr(),
+                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, segoe.as_ptr(),
             );
             let font_bold = CreateFontW(
-                -15, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, font_name.as_ptr(),
+                -14, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, segoe.as_ptr(),
             );
-            let mono_name = to_wide("Consolas");
+            let font_metric = CreateFontW(
+                -17, 0, 0, 0, 700, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, segoe.as_ptr(),
+            );
+            let mono = to_wide("Consolas");
             let font_mono = CreateFontW(
                 -12, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, mono_name.as_ptr(),
+                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, mono.as_ptr(),
             );
 
+            // Section 1: USB Recovery Drive Setup (y = 134..280)
             create_control(
                 hwnd,
                 "BUTTON",
-                "USB Recovery Drive Setup (Win7-11 Native | Dual-Boot BIOS + UEFI)",
+                "USB Recovery Drive Setup (7-Layer Hardware-Locked | Dual-Boot BIOS + UEFI)",
                 BS_GROUPBOX,
-                14, 14, 676, 116, 0, font_bold,
+                18, 134, 710, 148, 0, font_bold,
             );
             let hwnd_usb_combo = create_control(
                 hwnd,
                 "COMBOBOX",
                 "",
                 CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL,
-                26, 44, 542, 200, ID_USB_COMBO, font_normal,
+                30, 160, 566, 220, ID_USB_COMBO, font_normal,
             );
             let hwnd_btn_refresh = create_control(
                 hwnd,
                 "BUTTON",
                 "Refresh USB",
                 BS_PUSHBUTTON | WS_TABSTOP,
-                576, 43, 102, 28, ID_USB_REFRESH, font_normal,
+                606, 159, 108, 27, ID_USB_REFRESH, font_normal,
+            );
+            let hwnd_hw_label = create_control(
+                hwnd,
+                "STATIC",
+                "Hardware Lock: No USB selected (OS, internal & self-hosted drives excluded)",
+                SS_LEFT | SS_ENDELLIPSIS,
+                32, 193, 682, 18, ID_HW_LABEL, font_sub,
             );
             let hwnd_btn_usb = create_control(
                 hwnd,
                 "BUTTON",
                 "Prepare New USB (Format)",
                 BS_PUSHBUTTON | WS_TABSTOP,
-                26, 84, 210, 30, ID_USB_PREPARE, font_bold,
+                30, 218, 204, 34, ID_USB_PREPARE, font_bold,
             );
             let hwnd_btn_update = create_control(
                 hwnd,
                 "BUTTON",
                 "Update Boot Files (Keep ISOs)",
                 BS_PUSHBUTTON | WS_TABSTOP,
-                248, 84, 230, 30, ID_USB_UPDATE, font_bold,
+                244, 218, 222, 34, ID_USB_UPDATE, font_bold,
+            );
+            let hwnd_progress = create_control(
+                hwnd,
+                "msctls_progress32",
+                "",
+                PBS_SMOOTH,
+                478, 219, 236, 14, ID_PROGRESS, font_normal,
+            );
+            let hwnd_status = create_control(
+                hwnd,
+                "STATIC",
+                "Ready — copy *.iso files to WINISOS after setup.",
+                SS_LEFT | SS_ENDELLIPSIS,
+                478, 237, 236, 18, ID_STATUS_LABEL, font_sub,
+            );
+            create_control(
+                hwnd,
+                "STATIC",
+                "Tip: Format defaults to No until you confirm exact disk serial & UniqueId.",
+                SS_LEFT,
+                32, 258, 682, 16, 0, font_sub,
             );
 
+            // Section 2: Built-In 2-Layer Surgical Floxif Vaccine (y = 290..356)
             create_control(
                 hwnd,
                 "BUTTON",
-                "Floxif 2-Layer Surgical Vaccine (Win7-11 | Zero Background Process)",
+                "Built-In Floxif 2-Layer Surgical Vaccine (Win7-11 | Zero Background Process)",
                 BS_GROUPBOX,
-                14, 140, 676, 68, 0, font_bold,
+                18, 290, 710, 68, 0, font_bold,
             );
             let hwnd_btn_immunize = create_control(
                 hwnd,
                 "BUTTON",
                 "Immunize This PC",
                 BS_PUSHBUTTON | WS_TABSTOP,
-                26, 166, 190, 30, ID_IMMUNIZE, font_bold,
+                30, 316, 168, 32, ID_IMMUNIZE, font_bold,
             );
             let hwnd_btn_undo_immunize = create_control(
                 hwnd,
                 "BUTTON",
                 "Undo Immunization",
                 BS_PUSHBUTTON | WS_TABSTOP,
-                228, 166, 178, 30, ID_UNDO_IMMUNIZE, font_normal,
+                208, 316, 164, 32, ID_UNDO_IMMUNIZE, font_normal,
             );
             let hwnd_btn_check_immunize = create_control(
                 hwnd,
                 "BUTTON",
                 "Check Patch Status",
                 BS_PUSHBUTTON | WS_TABSTOP,
-                418, 166, 156, 30, ID_CHECK_IMMUNIZE, font_normal,
+                382, 316, 154, 32, ID_CHECK_IMMUNIZE, font_normal,
+            );
+            create_control(
+                hwnd,
+                "STATIC",
+                "0% CPU/RAM | Signed drivers kept",
+                SS_LEFT,
+                548, 325, 170, 18, 0, font_sub,
             );
 
+            // Section 3: Security & Debug Console (y = 366..548)
             create_control(
                 hwnd,
                 "BUTTON",
-                "Security & Debug Console (Selected Hardware Fingerprint)",
+                "Security & Debug Console (Hardware Fingerprint & Verification Log)",
                 BS_GROUPBOX,
-                14, 218, 676, 244, 0, font_bold,
+                18, 366, 710, 182, 0, font_bold,
             );
             let hwnd_log = create_control(
                 hwnd,
                 "EDIT",
                 "",
                 WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY,
-                26, 244, 652, 206, ID_LOG_EDIT, font_mono,
+                30, 390, 686, 146, ID_LOG_EDIT, font_mono,
             );
 
             let integrity_msg = with_ui(|st| {
@@ -841,8 +1272,14 @@ unsafe extern "system" fn wnd_proc(
                 st.hwnd_btn_immunize = hwnd_btn_immunize;
                 st.hwnd_btn_undo_immunize = hwnd_btn_undo_immunize;
                 st.hwnd_btn_check_immunize = hwnd_btn_check_immunize;
+                st.hwnd_progress = hwnd_progress;
+                st.hwnd_status = hwnd_status;
+                st.hwnd_hw_label = hwnd_hw_label;
+                st.font_title = font_title;
+                st.font_sub = font_sub;
                 st.font_normal = font_normal;
                 st.font_bold = font_bold;
+                st.font_metric = font_metric;
                 st.font_mono = font_mono;
                 st.integrity_summary.clone()
             });
@@ -860,21 +1297,33 @@ unsafe extern "system" fn wnd_proc(
                     (512 + EMBEDDED_BIOS_GAP_BYTES.len()) / 1024
                 ),
             );
-            append_log_ui(hwnd_log, &immunize::check_immunization_status().summary_line());
-            refresh_usb_list();
+            with_ui(|st| {
+                append_log_ui(st.hwnd_log, &st.vaccine_status.summary_line());
+            });
+            refresh_usb_list(hwnd);
             0
+        }
+        WM_PAINT => {
+            paint_window(hwnd);
+            0
+        }
+        WM_CTLCOLORSTATIC => {
+            let hdc = wparam as HDC;
+            SetBkMode(hdc, TRANSPARENT);
+            SetTextColor(hdc, COL_TEXT_MUTED);
+            with_ui(|st| st.brush_bg as LRESULT)
         }
         WM_COMMAND => {
             let id = wparam & 0xFFFF;
             let notify_code = ((wparam >> 16) & 0xFFFF) as u32;
             match id {
-                ID_USB_COMBO if notify_code == CBN_SELCHANGE => log_selected_device(),
-                ID_USB_REFRESH => refresh_usb_list(),
+                ID_USB_COMBO if notify_code == CBN_SELCHANGE => log_selected_device(hwnd),
+                ID_USB_REFRESH => refresh_usb_list(hwnd),
                 ID_USB_PREPARE => start_usb_action(hwnd, false),
                 ID_USB_UPDATE => start_usb_action(hwnd, true),
                 ID_IMMUNIZE => handle_immunize(hwnd),
                 ID_UNDO_IMMUNIZE => handle_undo_immunize(hwnd),
-                ID_CHECK_IMMUNIZE => handle_check_immunize(),
+                ID_CHECK_IMMUNIZE => handle_check_immunize(hwnd),
                 _ => {}
             }
             0
@@ -894,6 +1343,17 @@ unsafe extern "system" fn wnd_proc(
                 for line in lines {
                     append_log_ui(st.hwnd_log, &line);
                 }
+                set_progress_marquee(st.hwnd_progress, false);
+                SendMessageW(st.hwnd_progress, PBM_SETRANGE32, 0, 100);
+                SendMessageW(st.hwnd_progress, PBM_SETPOS, if wparam == 1 { 100 } else { 0 }, 0);
+                set_text(
+                    st.hwnd_status,
+                    if wparam == 1 {
+                        "Done — USB verified & ready!"
+                    } else {
+                        "Failed — see Debug Console below."
+                    },
+                );
             });
             let drive = take_shared_drive();
             set_busy(false);
@@ -923,14 +1383,18 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_DESTROY => {
             with_ui(|st| {
-                if !st.font_normal.is_null() {
-                    DeleteObject(st.font_normal);
-                }
-                if !st.font_bold.is_null() {
-                    DeleteObject(st.font_bold);
-                }
-                if !st.font_mono.is_null() {
-                    DeleteObject(st.font_mono);
+                for obj in [
+                    st.font_title,
+                    st.font_sub,
+                    st.font_normal,
+                    st.font_bold,
+                    st.font_metric,
+                    st.font_mono,
+                    st.brush_bg,
+                ] {
+                    if !obj.is_null() {
+                        DeleteObject(obj);
+                    }
                 }
             });
             PostQuitMessage(0);
@@ -943,20 +1407,29 @@ unsafe extern "system" fn wnd_proc(
 #[no_mangle]
 pub extern "C" fn WinMainCRTStartup() -> ! {
     unsafe {
+        let icc = INITCOMMONCONTROLSEX {
+            dwSize: core::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
+            dwICC: ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES,
+        };
+        InitCommonControlsEx(&icc);
         *SHARED_LOG.0.get() = Some(WinMutex::new(Vec::new()));
         *SHARED_DRIVE.0.get() = Some(WinMutex::new(None));
     }
 
     // Run startup self-integrity check BEFORE opening the main window!
     let status = verify_self_and_embedded_efi(EMBEDDED_EFI_BYTES, &EMBEDDED_EFI_SHA256);
-    let summary = match status {
+    let (integrity_ok, integrity_badge, summary) = match status {
         IntegrityStatus::Verified {
             exe_sha256,
             efi_sha256,
-        } => format!(
-            "[OK] Self-integrity CLEAN (EXE {}... | EFI {}...)",
-            &exe_sha256[..16],
-            &efi_sha256[..16]
+        } => (
+            true,
+            String::from("SELF-CHECK: CLEAN"),
+            format!(
+                "[OK] Self-integrity CLEAN (EXE {}... | EFI {}...)",
+                &exe_sha256[..16],
+                &efi_sha256[..16]
+            ),
         ),
         IntegrityStatus::UnsealedBuild { reason } => {
             let warn = format!("UNSEALED BUILD WARNING\n\n{}\n\nContinue anyway?", reason);
@@ -969,7 +1442,11 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
             {
                 unsafe { ExitProcess(0) };
             }
-            format!("[WARN] Unsealed build: {}", reason)
+            (
+                true,
+                String::from("DEV BUILD"),
+                format!("[WARN] Unsealed build: {}", reason),
+            )
         }
         IntegrityStatus::Tampered { reason } => {
             let alert = format!(
@@ -988,7 +1465,11 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
             {
                 unsafe { ExitProcess(1) };
             }
-            format!("[CRITICAL WARNING] INTEGRITY CHECK FAILED: {}", reason)
+            (
+                false,
+                String::from("INTEGRITY ALERT"),
+                format!("[CRITICAL WARNING] INTEGRITY CHECK FAILED: {}", reason),
+            )
         }
     };
 
@@ -1062,6 +1543,7 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
     }
 
     unsafe {
+        let brush_bg = CreateSolidBrush(COL_BG);
         *UI_STATE.0.get() = Some(GuiState {
             hwnd_usb_combo: null_mut(),
             hwnd_log: null_mut(),
@@ -1071,16 +1553,27 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
             hwnd_btn_immunize: null_mut(),
             hwnd_btn_undo_immunize: null_mut(),
             hwnd_btn_check_immunize: null_mut(),
+            hwnd_progress: null_mut(),
+            hwnd_status: null_mut(),
+            hwnd_hw_label: null_mut(),
+            font_title: null_mut(),
+            font_sub: null_mut(),
             font_normal: null_mut(),
             font_bold: null_mut(),
+            font_metric: null_mut(),
             font_mono: null_mut(),
+            brush_bg,
             usb_disks: Vec::new(),
+            selected_idx: None,
+            vaccine_status: immunize::check_immunization_status(),
+            integrity_ok,
+            integrity_badge,
             integrity_summary: summary,
         });
 
         let hinstance = GetModuleHandleW(null());
         let class_name = to_wide("WinRestoreUsbBuilderWnd");
-        let title = to_wide("WinRestore — USB Maker & Floxif Immunization (Win7-11)");
+        let title = to_wide("WinRestore USB Builder — Dual-Boot Recovery & Vaccine (Win7-11)");
 
         let wc = WNDCLASSW {
             style: 0,
@@ -1090,21 +1583,28 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
             hInstance: hinstance,
             hIcon: LoadIconW(hinstance, 1 as *const u16),
             hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-            hbrBackground: (COLOR_BTNFACE + 1) as HBRUSH,
+            hbrBackground: brush_bg,
             lpszMenuName: null(),
             lpszClassName: class_name.as_ptr(),
         };
         RegisterClassW(&wc);
+
+        let win_w = 762;
+        let win_h = 602;
+        let scr_w = GetSystemMetrics(SM_CXSCREEN);
+        let scr_h = GetSystemMetrics(SM_CYSCREEN);
+        let x = ((scr_w - win_w) / 2).max(0);
+        let y = ((scr_h - win_h) / 2).max(0);
 
         let hwnd = CreateWindowExW(
             0,
             class_name.as_ptr(),
             title.as_ptr(),
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            720,
-            516,
+            x,
+            y,
+            win_w,
+            win_h,
             null_mut(),
             null_mut(),
             hinstance,

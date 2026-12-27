@@ -98,12 +98,11 @@ jobs:
             Select-Object -First 1 -ExpandProperty FullName
           if (-not $dumpbin) { throw "dumpbin.exe not found on runner." }
 
-          $allowedMinimal = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll")
-          $allowedVaccine = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll", "COMCTL32.dll")
+          $allowedBuilderVax = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll", "COMCTL32.dll")
           $allowedScanner = @("KERNEL32.dll", "USER32.dll", "GDI32.dll", "ADVAPI32.dll", "COMCTL32.dll", "COMDLG32.dll", "SHELL32.dll", "ole32.dll", "OLE32.dll")
           $targets = @(
-            @{ Path = "build\WinRestore-Builder.exe"; Allowed = $allowedMinimal },
-            @{ Path = "build\Floxif-Vaccine.exe";     Allowed = $allowedVaccine },
+            @{ Path = "build\WinRestore-Builder.exe"; Allowed = $allowedBuilderVax },
+            @{ Path = "build\Floxif-Vaccine.exe";     Allowed = $allowedBuilderVax },
             @{ Path = "build\Floxif-Scanner.exe";     Allowed = $allowedScanner }
           )
           foreach ($t in $targets) {

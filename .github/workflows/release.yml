@@ -31,8 +31,17 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256 Git native)
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN"))
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" clone --no-checkout "https://github.com/${{ github.repository }}.git" .
+          if ($LASTEXITCODE -ne 0) { throw "git clone failed." }
+          git checkout "${{ github.sha }}"
+          if ($LASTEXITCODE -ne 0) { throw "git checkout failed." }
 
       - name: Determine release tag
         id: meta
@@ -44,7 +53,7 @@ jobs:
             $tag = "${{ github.ref_name }}".Trim()
           }
           if (-not $tag) { throw "Release tag cannot be empty." }
-          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "tag=$tag`n")
           Write-Host "Release tag: $tag" -ForegroundColor Cyan
 
       - name: Restore persistent MOK signing key (if configured in repository secrets)
@@ -118,7 +127,7 @@ jobs:
           Get-Content "release_assets\SHA256SUMS.txt"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}

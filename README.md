@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.svg" width="112" height="112" alt="Floxif Offline Cleaner Logo" />
+
 # Floxif Offline Cleaner (`WinRestore`)
 
 **Bare-Metal Pre-Boot Virus Removal (`Win32/Floxif.H` / `FloodFix.7` / `Pioneer`) & Config-Safe Windows ISO System-File Recovery**

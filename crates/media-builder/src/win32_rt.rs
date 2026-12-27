@@ -468,6 +468,7 @@ extern "system" {
     pub fn PostQuitMessage(nExitCode: i32);
     pub fn MessageBoxW(hWnd: HWND, lpText: *const u16, lpCaption: *const u16, uType: u32) -> i32;
     pub fn LoadCursorW(hInstance: HINSTANCE, lpCursorName: *const u16) -> HCURSOR;
+    pub fn LoadIconW(hInstance: HINSTANCE, lpIconName: *const u16) -> HICON;
     pub fn EnableWindow(hWnd: HWND, bEnable: BOOL) -> BOOL;
 }
 

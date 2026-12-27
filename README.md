@@ -98,12 +98,32 @@ Reversing this exact layout restores infected files **bit-for-bit** back to thei
 
 | Feature | Details |
 |---|---|
-| **Windows 7 SP1 – Windows 11 Native** | Pure `#![no_std]` Win32 GUI (`subsystem 6.01`) importing **only** `KERNEL32.dll`, `USER32.dll`, and `GDI32.dll` (zero CRT / Win8+ APIs) |
+| **Windows 7 SP1 – Windows 11 Native** | Pure `#![no_std]` Win32 GUI (`subsystem 6.01`) importing **only** `KERNEL32.dll`, `USER32.dll`, `GDI32.dll`, and `ADVAPI32.dll` (zero CRT / Win8+ APIs) |
 | **Single Self-Verifying EXE** | Embeds Microsoft-signed Shim 16.1 (`shimx64.efi`), MokManager (`mmx64.efi`), signed WinRestore EFI (`.sbat`), `WinRestore-MOK.cer`, and Legacy BIOS Stage 1/2/kernel with **startup SHA-256 self-integrity verification** |
 | **7-Layer Hardware Lock** | Excludes OS, internal, and self-hosted drives; logs full physical device identity (model, size, serial, UniqueId, bus, volumes); defaults format prompt to **No**; re-verifies hardware before every destructive write |
 | **Direct Kernel Partitioner** | Uses `DeviceIoControl` (`IOCTL_DISK_IS_WRITABLE`, `IOCTL_DISK_CREATE_DISK`, `IOCTL_DISK_SET_DRIVE_LAYOUT_EX`, `FindFirstVolumeW`, `SetVolumeMountPointW`) + `format.com` — **zero `diskpart.exe` / `vds.exe` dependency**, cleanly wiping Linux/ISO-hybrid LiveUSBs |
 | **OS-Aware USB Layout** | **Win10/11 & USB HDDs:** 2-partition Dual-Boot MBR (`128 MB FAT32 WINRESTORE` + `NTFS WINISOS` + BIOS gap). **Win7 removable USB sticks:** Single-Partition `NTFS WINISOS` + BIOS gap (bypasses Win7's 1-partition removable-USB limit so `>4 GiB` ISOs copy directly) |
 | **Non-Destructive Updater** | **`Update Boot Files (Keep ISOs)`** updates BIOS/UEFI boot payloads on an existing WinRestore USB without erasing copied `.iso` files |
+| **Built-In Surgical Floxif Vaccine** | One-click **`Immunize This PC`** (or `--immunize`) installs a 2-layer surgical vaccine on Windows 7–11 with **zero background process**, **zero global SRP/AutoPlay changes**, and **signed-driver preservation** (cleanly reversible via **`Undo Immunization`** / `--undo-immunize`) |
+
+---
+
+## Pure 2-Layer Surgical Floxif Vaccine (`Floxif-Vaccine.exe` & Built-In)
+
+Available both **built into `WinRestore-Builder.exe`** and as a **tiny standalone 64 KB native Windows 7 SP1–11 executable (`build\Floxif-Vaccine.exe`)** you can run once as Admin on **clean PCs** (preventive patch) OR **already-infected PCs** (immediately halts spreading while you prepare the offline USB):
+
+| Layer | OS-Native Mechanism | Why It Has Zero Side Effects |
+|---|---|---|
+| **1. Immutable `symsrv.dll\` Directory Vaccine** | Creates locked directories at `Common Files\System\symsrv.dll\` (64-bit & x86) containing `winrestore_vaccine.txt` with protected NTFS DACL `D:P(D;OICI;GWSDWDWODC;;;WD)(A;OICI;GRGX;;;WD)`. **On already-infected PCs:** verifies any live `symsrv.dll` file is NOT an intact non-Floxif signed DLL, takes ownership, renames it to `symsrv.dll.infected` (scheduling `MOVEFILE_DELAY_UNTIL_REBOOT` deletion even if loaded in memory), and immediately locks `symsrv.dll\` in its place. | Windows, Visual Studio, and WinDbg never place `symsrv.dll` inside `Common Files\System\`. `Everyone` keeps Read/Traverse so backups/AV never error, while Floxif's `CreateFile`/`DeleteFile`/`LoadLibrary` fails in the kernel. Offline WinRestore USB automatically skips our vaccine marker. |
+| **2. Signed-Only `AppInit_DLLs`** | Sets `RequireSignedAppInit_DLLs = 1` (64-bit & `WOW6432Node`), surgically strips **only** `symsrv` tokens from `AppInit_DLLs`, and sets `LoadAppInit_DLLs = 0` **only** if `AppInit_DLLs` is empty. | Permanently blocks Floxif's unsigned `AppInit_DLLs` injection while preserving legitimately Authenticode-signed Windows 7 drivers (such as NVIDIA Optimus `nvinitx.dll`). Zero global SRP hooks, zero AutoPlay changes, zero background processes. |
+
+**Standalone CLI (optional 1-shot deployment):**
+- `Floxif-Vaccine.exe --apply` *(add `--silent` for silent install)*
+- `Floxif-Vaccine.exe --undo` *(cleanly unlocks & removes both layers)*
+- `WinRestore-Builder.exe --immunize` / `--undo-immunize`
+
+> [!TIP]
+> Running `Floxif-Vaccine.exe` on an **already-infected** PC stops Floxif from loading `symsrv.dll` and spreading further across drives, then reboot and run the **offline WinRestore USB (`Full Clean & Restore (Auto)`)** to losslessly disinfect already-infected `.exe`/`.dll` files.
 
 ---
 
@@ -116,7 +136,7 @@ Reversing this exact layout restores infected files **bit-for-bit** back to thei
    - **Legacy BIOS:** Choose the USB in Legacy/CSM boot mode from your motherboard boot menu.
    - **UEFI Secure Boot:** Choose `UEFI: <USB>`. On first boot, **MokManager** opens -> **`Enroll key from disk`** -> select **`WinRestore-MOK.cer`** on the USB root -> confirm & reboot.
 5. **Disinfect & Restore:** Use **WASD / Arrow keys + Enter** -> select **`Full Clean & Restore (Auto)`** -> review the scan summary -> confirm **`Clean & Restore All Now`**.
-6. **Post-Clean Verification:** Reboot into Windows (WinRestore never chain-loads Windows), run a second-opinion scan (Windows Defender Offline / Malwarebytes), and check any secondary drives (`D:\`, external USBs) that were plugged into the infected machine.
+6. **Immunize & Verify:** Reboot into Windows (WinRestore never chain-loads Windows), open `WinRestore-Builder.exe` -> click **`Immunize This PC`** (or run `WinRestore-Builder.exe --immunize`) to permanently lock out `Win32/Floxif.H`, run a second-opinion scan (Windows Defender Offline / Malwarebytes), and check any secondary drives (`D:\`, external USBs) that were plugged into the infected machine.
 
 > [!WARNING]
 > Because `Win32/Floxif` replicates across removable media (`T1091`), disconnect or separately scan any secondary drives/USBs that were previously attached to the infected PC before running executables from them.
@@ -130,7 +150,7 @@ Reversing this exact layout restores infected files **bit-for-bit** back to thei
 | `crates/recovery-core` | `#![no_std]` offline engine: `floxif_pe.rs`, `authenticode.rs`, `ioc_cleaner.rs`, `ntfs.rs`, `ntfs_write.rs`, `ntfs_acl.rs`, `iso.rs`, `wim.rs`, `wim_decompress.rs`, `winver.rs`, `policy.rs`, `planner.rs`, `mbr.rs`, `sha1.rs`, `sha256.rs` |
 | `crates/efi-app` | `x86_64-unknown-uefi` pre-boot console application with `.sbat` section for Shim 16.1 + MOK Secure Boot |
 | `crates/bios-app` | `x86_64-unknown-none` Legacy BIOS Stage 1 MBR, Stage 2 long-mode trampoline, and 64-bit kernel (`INT 13h` + E820 heap) |
-| `crates/media-builder` | `#![no_std]` Win32 GUI USB builder & updater (`build\WinRestore-Builder.exe`) |
+| `crates/media-builder` | `#![no_std]` Win32 GUI USB builder (`build\WinRestore-Builder.exe`) & standalone 64 KB surgical vaccine (`build\Floxif-Vaccine.exe`) |
 | `build.ps1` / `build.bat` | One-command build, MOK Authenticode signing, payload embedding, and SHA-256 self-sealing |
 
 ---
@@ -147,7 +167,7 @@ Reversing this exact layout restores infected files **bit-for-bit** back to thei
 cargo test -p recovery-core
 ```
 
-### Build Everything (`build\WinRestore-Builder.exe`)
+### Build Everything (`build\WinRestore-Builder.exe` & `build\Floxif-Vaccine.exe`)
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```

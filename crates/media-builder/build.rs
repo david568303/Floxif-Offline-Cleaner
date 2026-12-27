@@ -224,16 +224,20 @@ fn main() {
 
     #[cfg(target_env = "msvc")]
     {
-        // Pure Windows 7+ native Win32 binary: ZERO CRT, ZERO VCRUNTIME140.dll, ZERO api-ms-win-core-synch-l1-2-0.dll!
-        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=/NODEFAULTLIB");
-        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=/ENTRY:WinMainCRTStartup");
-        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=/SUBSYSTEM:WINDOWS,6.01");
-        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=kernel32.lib");
-        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=user32.lib");
-        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=gdi32.lib");
-        println!("cargo:rustc-link-arg-bin=WinRestore-Builder=/MANIFEST:EMBED");
-        println!(
-            "cargo:rustc-link-arg-bin=WinRestore-Builder=/MANIFESTUAC:level='requireAdministrator' uiAccess='false'"
-        );
+        // Pure Windows 7+ native Win32 binaries: ZERO CRT, ZERO VCRUNTIME140.dll, ZERO api-ms-win-core-synch-l1-2-0.dll!
+        for bin in ["WinRestore-Builder", "Floxif-Vaccine"] {
+            println!("cargo:rustc-link-arg-bin={}=/NODEFAULTLIB", bin);
+            println!("cargo:rustc-link-arg-bin={}=/ENTRY:WinMainCRTStartup", bin);
+            println!("cargo:rustc-link-arg-bin={}=/SUBSYSTEM:WINDOWS,6.01", bin);
+            println!("cargo:rustc-link-arg-bin={}=kernel32.lib", bin);
+            println!("cargo:rustc-link-arg-bin={}=user32.lib", bin);
+            println!("cargo:rustc-link-arg-bin={}=gdi32.lib", bin);
+            println!("cargo:rustc-link-arg-bin={}=advapi32.lib", bin);
+            println!("cargo:rustc-link-arg-bin={}=/MANIFEST:EMBED", bin);
+            println!(
+                "cargo:rustc-link-arg-bin={}=/MANIFESTUAC:level='requireAdministrator' uiAccess='false'",
+                bin
+            );
+        }
     }
 }

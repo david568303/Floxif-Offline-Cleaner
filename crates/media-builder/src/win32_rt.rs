@@ -38,8 +38,57 @@ pub const FILE_SHARE_WRITE: u32 = 0x0000_0002;
 pub const CREATE_ALWAYS: u32 = 2;
 pub const OPEN_EXISTING: u32 = 3;
 pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
+pub const FILE_ATTRIBUTE_READONLY: u32 = 0x0000_0001;
+pub const FILE_ATTRIBUTE_SYSTEM: u32 = 0x0000_0004;
+pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+pub const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFF_FFFF;
 pub const FILE_FLAG_WRITE_THROUGH: u32 = 0x8000_0000;
 pub const FILE_BEGIN: u32 = 0;
+
+// Registry & Security constants (Windows 2000 / XP / 7 / 8 / 10 / 11)
+pub type HKEY = *mut c_void;
+pub const HKEY_LOCAL_MACHINE: HKEY = 0x8000_0002usize as HKEY;
+pub const KEY_READ: u32 = 0x0002_0019;
+pub const KEY_WRITE: u32 = 0x0002_0006;
+pub const KEY_ALL_ACCESS: u32 = 0x000F_003F;
+pub const KEY_WOW64_64KEY: u32 = 0x0100;
+pub const KEY_WOW64_32KEY: u32 = 0x0200;
+pub const REG_SZ: u32 = 1;
+pub const REG_EXPAND_SZ: u32 = 2;
+pub const REG_BINARY: u32 = 3;
+pub const REG_DWORD: u32 = 4;
+pub const REG_QWORD: u32 = 11;
+pub const SE_FILE_OBJECT: u32 = 1;
+pub const OWNER_SECURITY_INFORMATION: u32 = 0x0000_0001;
+pub const DACL_SECURITY_INFORMATION: u32 = 0x0000_0004;
+pub const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+pub const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
+pub const SDDL_REVISION_1: u32 = 1;
+pub const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
+pub const TOKEN_QUERY: u32 = 0x0008;
+pub const SE_PRIVILEGE_ENABLED: u32 = 0x0000_0002;
+pub const MOVEFILE_REPLACE_EXISTING: u32 = 0x0000_0001;
+pub const MOVEFILE_DELAY_UNTIL_REBOOT: u32 = 0x0000_0004;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct LUID {
+    pub LowPart: u32,
+    pub HighPart: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct LUID_AND_ATTRIBUTES {
+    pub Luid: LUID,
+    pub Attributes: u32,
+}
+
+#[repr(C)]
+pub struct TOKEN_PRIVILEGES {
+    pub PrivilegeCount: u32,
+    pub Privileges: [LUID_AND_ATTRIBUTES; 1],
+}
 
 // Process / Pipe flags
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -100,6 +149,7 @@ pub const WM_APP: u32 = 0x8000;
 pub const MB_OK: u32 = 0x0000_0000;
 pub const MB_YESNO: u32 = 0x0000_0004;
 pub const MB_ICONERROR: u32 = 0x0000_0010;
+pub const MB_ICONQUESTION: u32 = 0x0000_0020;
 pub const MB_ICONWARNING: u32 = 0x0000_0030;
 pub const MB_ICONINFORMATION: u32 = 0x0000_0040;
 pub const MB_DEFBUTTON1: u32 = 0x0000_0000;
@@ -276,7 +326,23 @@ extern "system" {
         lpPathName: *const u16,
         lpSecurityAttributes: *const SECURITY_ATTRIBUTES,
     ) -> BOOL;
+    pub fn RemoveDirectoryW(lpPathName: *const u16) -> BOOL;
     pub fn DeleteFileW(lpFileName: *const u16) -> BOOL;
+    pub fn GetFileAttributesW(lpFileName: *const u16) -> u32;
+    pub fn SetFileAttributesW(lpFileName: *const u16, dwFileAttributes: u32) -> BOOL;
+    pub fn MoveFileExW(
+        lpExistingFileName: *const u16,
+        lpNewFileName: *const u16,
+        dwFlags: u32,
+    ) -> BOOL;
+    pub fn GetEnvironmentVariableW(
+        lpName: *const u16,
+        lpBuffer: *mut u16,
+        nSize: u32,
+    ) -> u32;
+    pub fn GetCommandLineW() -> *const u16;
+    pub fn GetCurrentProcess() -> HANDLE;
+    pub fn LocalFree(hMem: *mut c_void) -> *mut c_void;
     pub fn DeviceIoControl(
         hDevice: HANDLE,
         dwIoControlCode: u32,
@@ -386,6 +452,88 @@ extern "system" {
         pszFaceName: *const u16,
     ) -> HFONT;
     pub fn DeleteObject(ho: HGDIOBJ) -> BOOL;
+}
+
+#[link(name = "advapi32")]
+extern "system" {
+    pub fn RegCreateKeyExW(
+        hKey: HKEY,
+        lpSubKey: *const u16,
+        Reserved: u32,
+        lpClass: *const u16,
+        dwOptions: u32,
+        samDesired: u32,
+        lpSecurityAttributes: *const SECURITY_ATTRIBUTES,
+        phkResult: *mut HKEY,
+        lpdwDisposition: *mut u32,
+    ) -> i32;
+    pub fn RegOpenKeyExW(
+        hKey: HKEY,
+        lpSubKey: *const u16,
+        ulOptions: u32,
+        samDesired: u32,
+        phkResult: *mut HKEY,
+    ) -> i32;
+    pub fn RegSetValueExW(
+        hKey: HKEY,
+        lpValueName: *const u16,
+        Reserved: u32,
+        dwType: u32,
+        lpData: *const u8,
+        cbData: u32,
+    ) -> i32;
+    pub fn RegQueryValueExW(
+        hKey: HKEY,
+        lpValueName: *const u16,
+        lpReserved: *mut u32,
+        lpType: *mut u32,
+        lpData: *mut u8,
+        lpcbData: *mut u32,
+    ) -> i32;
+    pub fn RegDeleteValueW(hKey: HKEY, lpValueName: *const u16) -> i32;
+    pub fn RegDeleteKeyW(hKey: HKEY, lpSubKey: *const u16) -> i32;
+    pub fn RegCloseKey(hKey: HKEY) -> i32;
+
+    pub fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        StringSecurityDescriptor: *const u16,
+        StringSDRevision: u32,
+        SecurityDescriptor: *mut *mut c_void,
+        SecurityDescriptorSize: *mut u32,
+    ) -> BOOL;
+    pub fn GetSecurityDescriptorDacl(
+        pSecurityDescriptor: *mut c_void,
+        lpbDaclPresent: *mut BOOL,
+        pDacl: *mut *mut c_void,
+        lpbDaclDefaulted: *mut BOOL,
+    ) -> BOOL;
+    pub fn SetNamedSecurityInfoW(
+        pObjectName: *mut u16,
+        ObjectType: u32,
+        SecurityInfo: u32,
+        psidOwner: *mut c_void,
+        psidGroup: *mut c_void,
+        pDacl: *mut c_void,
+        pSacl: *mut c_void,
+    ) -> u32;
+    pub fn ConvertStringSidToSidW(StringSid: *const u16, Sid: *mut *mut c_void) -> BOOL;
+    pub fn OpenProcessToken(
+        ProcessHandle: HANDLE,
+        DesiredAccess: u32,
+        TokenHandle: *mut HANDLE,
+    ) -> BOOL;
+    pub fn LookupPrivilegeValueW(
+        lpSystemName: *const u16,
+        lpName: *const u16,
+        lpLuid: *mut LUID,
+    ) -> BOOL;
+    pub fn AdjustTokenPrivileges(
+        TokenHandle: HANDLE,
+        DisableAllPrivileges: BOOL,
+        NewState: *const TOKEN_PRIVILEGES,
+        BufferLength: u32,
+        PreviousState: *mut c_void,
+        ReturnLength: *mut u32,
+    ) -> BOOL;
 }
 
 /// Thread-safe Win32 `CRITICAL_SECTION` lock (works on Windows XP / 7 / 8 / 10 / 11).

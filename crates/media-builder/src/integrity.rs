@@ -55,6 +55,30 @@ fn marker_bytes() -> [u8; 32] {
     m
 }
 
+/// Verifies only the running executable on disk (used by standalone `Floxif-Vaccine.exe`).
+pub fn verify_self_only() -> IntegrityStatus {
+    let _keep = unsafe { core::ptr::read_volatile(&SELF_INTEGRITY_RECORD[0]) };
+
+    let exe_path = match win32_rt::get_current_exe_path() {
+        Ok(p) => p,
+        Err(e) => {
+            return IntegrityStatus::Tampered {
+                reason: format!("Could not locate running executable path: {}", e),
+            };
+        }
+    };
+    let exe_bytes = match win32_rt::read_entire_file(&exe_path) {
+        Ok(b) => b,
+        Err(e) => {
+            return IntegrityStatus::Tampered {
+                reason: format!("Could not read executable '{}': {}", exe_path, e),
+            };
+        }
+    };
+
+    verify_pe_bytes(&exe_bytes, &[0u8; 32])
+}
+
 /// Verifies the currently running executable on disk AND the embedded `BOOTX64.EFI` bytes.
 pub fn verify_self_and_embedded_efi(
     embedded_efi: &[u8],

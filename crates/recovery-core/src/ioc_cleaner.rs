@@ -127,6 +127,10 @@ pub fn scan_malware_iocs<R: ReadAt + ?Sized>(ntfs: &NtfsVolume<'_, R>) -> IocSca
                 }
                 let full = format!(r"{}\{}", sys_dir, e.name);
                 if is_symsrv_ioc_name(&e.name) {
+                    // Never delete our own WinRestore Immunization vaccine directory!
+                    if e.is_dir && ntfs.path_exists(&format!(r"{}\winrestore_vaccine.txt", full)) {
+                        continue;
+                    }
                     // Safety guard: never delete a genuine Microsoft-signed symsrv.dll
                     let intact_signed = !e.is_dir
                         && ntfs

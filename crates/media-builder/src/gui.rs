@@ -1,10 +1,12 @@
 //! `WinRestore-Builder.exe` — Pure `#![no_std]` **Windows 7 / 8 / 10 / 11 Native** Single-EXE
-//! USB Recovery Drive Maker (imports ONLY `kernel32.dll`, `user32.dll`, `gdi32.dll`!).
+//! USB Recovery Drive Maker & Permanent Floxif Immunization Patch
+//! (imports ONLY `kernel32.dll`, `user32.dll`, `gdi32.dll`, `advapi32.dll`!).
 //!
 //! - Zero `VCRUNTIME140.dll`, zero `api-ms-win-crt-*`, zero Windows 8+ `api-ms-win-core-synch-l1-2-0.dll`
-//! - Built-in UEFI (`BOOTX64.EFI`) + Legacy BIOS (`LBA 0..N`) payloads
+//! - Built-in UEFI Secure Boot (`Shim 16.1 + MOK + BOOTX64.EFI`) + Legacy BIOS (`LBA 0..N`) payloads
+//! - Built-in 2-layer surgical Win32/Floxif.H permanent vaccine (GUI + `--immunize`)
 //! - Embedded UAC `requireAdministrator` manifest + startup PE SHA-256 self-integrity verification
-//! - 7-layer hardware-locked USB discovery (`DeviceIoControl`) + `diskpart.exe` with Win7 fallback
+//! - 7-layer hardware-locked USB discovery (`DeviceIoControl`) + direct kernel partitioner
 
 #![no_std]
 #![no_main]
@@ -28,6 +30,7 @@ use media_builder::embedded_efi::{
     EMBEDDED_MM_SHA256, EMBEDDED_MOK_CER_BYTES, EMBEDDED_MOK_CER_SHA256, EMBEDDED_SHIM_BYTES,
     EMBEDDED_SHIM_SHA256,
 };
+use media_builder::immunize;
 use media_builder::integrity::{verify_self_and_embedded_efi, IntegrityStatus};
 use media_builder::usb::{self, DualBootPayloads, UsbDiskInfo};
 use media_builder::win32_rt::*;
@@ -212,6 +215,9 @@ const ID_USB_REFRESH: usize = 102;
 const ID_USB_PREPARE: usize = 103;
 const ID_USB_UPDATE: usize = 104;
 const ID_LOG_EDIT: usize = 105;
+const ID_IMMUNIZE: usize = 106;
+const ID_UNDO_IMMUNIZE: usize = 107;
+const ID_CHECK_IMMUNIZE: usize = 108;
 
 const WM_APP_LOG: u32 = WM_APP + 1;
 const WM_APP_DONE: u32 = WM_APP + 2;
@@ -222,6 +228,9 @@ struct GuiState {
     hwnd_btn_usb: HWND,
     hwnd_btn_update: HWND,
     hwnd_btn_refresh: HWND,
+    hwnd_btn_immunize: HWND,
+    hwnd_btn_undo_immunize: HWND,
+    hwnd_btn_check_immunize: HWND,
     font_normal: HFONT,
     font_bold: HFONT,
     font_mono: HFONT,
@@ -409,7 +418,143 @@ fn set_busy(busy: bool) {
             EnableWindow(st.hwnd_btn_usb, enable);
             EnableWindow(st.hwnd_btn_update, enable);
             EnableWindow(st.hwnd_btn_refresh, enable);
+            EnableWindow(st.hwnd_btn_immunize, enable);
+            EnableWindow(st.hwnd_btn_undo_immunize, enable);
+            EnableWindow(st.hwnd_btn_check_immunize, enable);
         }
+    });
+}
+
+fn handle_immunize(hwnd: HWND) {
+    let confirm = "Install the 2-Layer Surgical Win32/Floxif.H Vaccine on this Windows PC?\n\n\
+         Runs ONCE (0% CPU/RAM, zero background process, preserves signed drivers):\n\
+         1. Locks immutable 'Common Files\\System\\symsrv.dll\\' vaccine folders\n\
+            (if a live unsigned Floxif symsrv.dll is already present, neutralizes it\n\
+            & schedules deletion on reboot to halt spreading immediately!)\n\
+         2. Enforces RequireSignedAppInit_DLLs = 1 (64-bit & 32-bit) and strips only\n\
+            any malicious symsrv.dll entry while keeping signed drivers intact.\n\n\
+         Reversible anytime via 'Undo Immunization'. Apply now?";
+    if show_msg(
+        hwnd,
+        "Confirm Floxif Surgical Vaccine",
+        confirm,
+        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1,
+    ) != IDYES
+    {
+        return;
+    }
+
+    let mut logs: Vec<String> = Vec::new();
+    let res = immunize::apply_floxif_immunization(|line| logs.push(String::from(line)));
+    with_ui(|st| {
+        for line in &logs {
+            append_log_ui(st.hwnd_log, line);
+        }
+        let st_now = immunize::check_immunization_status();
+        append_log_ui(st.hwnd_log, &st_now.summary_line());
+    });
+
+    match res {
+        Ok(rep) => {
+            if rep.neutralized_active_drops > 0 {
+                show_msg(
+                    hwnd,
+                    "Active Floxif Neutralized & Vaccine Installed",
+                    "Active Floxif symsrv.dll was neutralized (scheduled for deletion on reboot)\n\
+                     and the 2-layer surgical vaccine is now LOCKED in place to stop spreading!\n\n\
+                     NEXT STEP: Reboot, then boot from the WinRestore USB to clean any\n\
+                     already-infected .exe files offline.",
+                    MB_OK | MB_ICONWARNING,
+                );
+            } else {
+                show_msg(
+                    hwnd,
+                    "PC Immunized",
+                    "2-Layer Surgical Win32/Floxif.H Vaccine installed (2/2 layers active)!\n\n\
+                     - Zero background process / zero performance impact\n\
+                     - Normal apps and signed drivers run completely untouched\n\
+                     - Survives reboots permanently (reversible via 'Undo Immunization')",
+                    MB_OK | MB_ICONINFORMATION,
+                );
+            }
+        }
+        Err(e) => {
+            with_ui(|st| append_log_ui(st.hwnd_log, &format!("[IMMUNIZE ERROR] {}", e)));
+            show_msg(
+                hwnd,
+                "Immunization Blocked / Failed",
+                &e,
+                MB_OK | MB_ICONWARNING,
+            );
+        }
+    }
+}
+
+fn handle_undo_immunize(hwnd: HWND) {
+    let confirm = "Remove the 2-Layer Surgical Floxif Vaccine from this PC?\n\n\
+         This unlocks and deletes the 'symsrv.dll\\' vaccine directories and resets\n\
+         RequireSignedAppInit_DLLs = 0.\n\n\
+         Proceed?";
+    if show_msg(
+        hwnd,
+        "Undo Floxif Vaccine",
+        confirm,
+        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+    ) != IDYES
+    {
+        return;
+    }
+
+    let mut logs: Vec<String> = Vec::new();
+    let res = immunize::remove_floxif_immunization(|line| logs.push(String::from(line)));
+    with_ui(|st| {
+        for line in &logs {
+            append_log_ui(st.hwnd_log, line);
+        }
+        let st_now = immunize::check_immunization_status();
+        append_log_ui(st.hwnd_log, &st_now.summary_line());
+    });
+
+    match res {
+        Ok(()) => {
+            show_msg(
+                hwnd,
+                "Vaccine Removed",
+                "Floxif surgical vaccine cleanly removed.",
+                MB_OK | MB_ICONINFORMATION,
+            );
+        }
+        Err(e) => {
+            with_ui(|st| append_log_ui(st.hwnd_log, &format!("[UNDO ERROR] {}", e)));
+            show_msg(hwnd, "Undo Failed", &e, MB_OK | MB_ICONERROR);
+        }
+    }
+}
+
+fn handle_check_immunize() {
+    let st_now = immunize::check_immunization_status();
+    with_ui(|st| {
+        append_log_ui(st.hwnd_log, &st_now.summary_line());
+        append_log_ui(
+            st.hwnd_log,
+            &format!(
+                "  Layer 1 (symsrv.dll\\ Dir Lock): {}",
+                if st_now.live_symsrv_file_present {
+                    "ACTIVE MALWARE FILE PRESENT!"
+                } else if st_now.dir_vaccine_ok {
+                    "ACTIVE"
+                } else {
+                    "inactive"
+                }
+            ),
+        );
+        append_log_ui(
+            st.hwnd_log,
+            &format!(
+                "  Layer 2 (Signed AppInit_DLLs) : {}",
+                if st_now.appinit_signed_only { "ACTIVE" } else { "inactive" }
+            ),
+        );
     });
 }
 
@@ -646,16 +791,45 @@ unsafe extern "system" fn wnd_proc(
             create_control(
                 hwnd,
                 "BUTTON",
+                "Floxif 2-Layer Surgical Vaccine (Win7-11 | Zero Background Process)",
+                BS_GROUPBOX,
+                14, 140, 676, 68, 0, font_bold,
+            );
+            let hwnd_btn_immunize = create_control(
+                hwnd,
+                "BUTTON",
+                "Immunize This PC",
+                BS_PUSHBUTTON | WS_TABSTOP,
+                26, 166, 190, 30, ID_IMMUNIZE, font_bold,
+            );
+            let hwnd_btn_undo_immunize = create_control(
+                hwnd,
+                "BUTTON",
+                "Undo Immunization",
+                BS_PUSHBUTTON | WS_TABSTOP,
+                228, 166, 178, 30, ID_UNDO_IMMUNIZE, font_normal,
+            );
+            let hwnd_btn_check_immunize = create_control(
+                hwnd,
+                "BUTTON",
+                "Check Patch Status",
+                BS_PUSHBUTTON | WS_TABSTOP,
+                418, 166, 156, 30, ID_CHECK_IMMUNIZE, font_normal,
+            );
+
+            create_control(
+                hwnd,
+                "BUTTON",
                 "Security & Debug Console (Selected Hardware Fingerprint)",
                 BS_GROUPBOX,
-                14, 140, 676, 244, 0, font_bold,
+                14, 218, 676, 244, 0, font_bold,
             );
             let hwnd_log = create_control(
                 hwnd,
                 "EDIT",
                 "",
                 WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY,
-                26, 166, 652, 206, ID_LOG_EDIT, font_mono,
+                26, 244, 652, 206, ID_LOG_EDIT, font_mono,
             );
 
             let integrity_msg = with_ui(|st| {
@@ -664,6 +838,9 @@ unsafe extern "system" fn wnd_proc(
                 st.hwnd_btn_usb = hwnd_btn_usb;
                 st.hwnd_btn_update = hwnd_btn_update;
                 st.hwnd_btn_refresh = hwnd_btn_refresh;
+                st.hwnd_btn_immunize = hwnd_btn_immunize;
+                st.hwnd_btn_undo_immunize = hwnd_btn_undo_immunize;
+                st.hwnd_btn_check_immunize = hwnd_btn_check_immunize;
                 st.font_normal = font_normal;
                 st.font_bold = font_bold;
                 st.font_mono = font_mono;
@@ -683,6 +860,7 @@ unsafe extern "system" fn wnd_proc(
                     (512 + EMBEDDED_BIOS_GAP_BYTES.len()) / 1024
                 ),
             );
+            append_log_ui(hwnd_log, &immunize::check_immunization_status().summary_line());
             refresh_usb_list();
             0
         }
@@ -694,6 +872,9 @@ unsafe extern "system" fn wnd_proc(
                 ID_USB_REFRESH => refresh_usb_list(),
                 ID_USB_PREPARE => start_usb_action(hwnd, false),
                 ID_USB_UPDATE => start_usb_action(hwnd, true),
+                ID_IMMUNIZE => handle_immunize(hwnd),
+                ID_UNDO_IMMUNIZE => handle_undo_immunize(hwnd),
+                ID_CHECK_IMMUNIZE => handle_check_immunize(),
                 _ => {}
             }
             0
@@ -811,6 +992,75 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
         }
     };
 
+    // Optional one-shot CLI mode: `WinRestore-Builder.exe --immunize [--silent]` or `--undo-immunize`
+    let cmd_raw = unsafe { GetCommandLineW() };
+    if !cmd_raw.is_null() {
+        let mut len = 0usize;
+        while len < 4096 && unsafe { *cmd_raw.add(len) } != 0 {
+            len += 1;
+        }
+        let cmd_lower =
+            String::from_utf16_lossy(unsafe { core::slice::from_raw_parts(cmd_raw, len) })
+                .to_ascii_lowercase();
+        let silent = cmd_lower.contains("--silent");
+        if cmd_lower.contains("--undo-immunize") {
+            let res = immunize::remove_floxif_immunization(|_| {});
+            match res {
+                Ok(()) => {
+                    if !silent {
+                        show_msg(
+                            null_mut(),
+                            "WinRestore — Immunization Removed",
+                            "WinRestore Floxif immunization patch cleanly removed.",
+                            MB_OK | MB_ICONINFORMATION,
+                        );
+                    }
+                    unsafe { ExitProcess(0) };
+                }
+                Err(e) => {
+                    if !silent {
+                        show_msg(null_mut(), "WinRestore — Undo Failed", &e, MB_OK | MB_ICONERROR);
+                    }
+                    unsafe { ExitProcess(1) };
+                }
+            }
+        } else if cmd_lower.contains("--immunize") {
+            let res = immunize::apply_floxif_immunization(|_| {});
+            match res {
+                Ok(rep) => {
+                    if !silent {
+                        let msg = if rep.neutralized_active_drops > 0 {
+                            "Active Floxif symsrv.dll neutralized (delete scheduled on reboot) and vaccine locked!\n\
+                             Reboot, then run the offline WinRestore USB to clean existing .exe files."
+                        } else {
+                            "2-Layer Surgical Win32/Floxif.H Vaccine installed (2/2 layers active)!\n\n\
+                             Zero background process. Normal apps and signed drivers run untouched.\n\
+                             Reversible anytime with '--undo-immunize' or the GUI button."
+                        };
+                        show_msg(
+                            null_mut(),
+                            "WinRestore — PC Immunized",
+                            msg,
+                            MB_OK | MB_ICONINFORMATION,
+                        );
+                    }
+                    unsafe { ExitProcess(0) };
+                }
+                Err(e) => {
+                    if !silent {
+                        show_msg(
+                            null_mut(),
+                            "WinRestore — Immunization Blocked / Failed",
+                            &e,
+                            MB_OK | MB_ICONWARNING,
+                        );
+                    }
+                    unsafe { ExitProcess(1) };
+                }
+            }
+        }
+    }
+
     unsafe {
         *UI_STATE.0.get() = Some(GuiState {
             hwnd_usb_combo: null_mut(),
@@ -818,6 +1068,9 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
             hwnd_btn_usb: null_mut(),
             hwnd_btn_update: null_mut(),
             hwnd_btn_refresh: null_mut(),
+            hwnd_btn_immunize: null_mut(),
+            hwnd_btn_undo_immunize: null_mut(),
+            hwnd_btn_check_immunize: null_mut(),
             font_normal: null_mut(),
             font_bold: null_mut(),
             font_mono: null_mut(),
@@ -827,7 +1080,7 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
 
         let hinstance = GetModuleHandleW(null());
         let class_name = to_wide("WinRestoreUsbBuilderWnd");
-        let title = to_wide("WinRestore — USB Drive Maker (Win7-11)");
+        let title = to_wide("WinRestore — USB Maker & Floxif Immunization (Win7-11)");
 
         let wc = WNDCLASSW {
             style: 0,
@@ -851,7 +1104,7 @@ pub extern "C" fn WinMainCRTStartup() -> ! {
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             720,
-            438,
+            516,
             null_mut(),
             null_mut(),
             hinstance,

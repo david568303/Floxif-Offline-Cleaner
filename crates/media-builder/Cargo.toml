@@ -14,4 +14,10 @@ name = "WinRestore-Builder"
 path = "src/gui.rs"
 test = false
 
+[[bin]]
+name = "Floxif-Vaccine"
+path = "src/vaccine_gui.rs"
+test = false
+
 [dependencies]
+recovery-core = { path = "../recovery-core" }

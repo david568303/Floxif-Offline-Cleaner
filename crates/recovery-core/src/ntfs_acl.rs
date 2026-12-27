@@ -332,6 +332,13 @@ where
             }
 
             let child_path = format!(r"{}\{}", dir_path, e.name);
+            // Never unlock our own WinRestore Floxif Immunization vaccine directory!
+            if e.is_dir
+                && lower == "symsrv.dll"
+                && ntfs.path_exists(&format!(r"{}\winrestore_vaccine.txt", child_path))
+            {
+                continue;
+            }
             report.entries_checked += 1;
             if report.entries_checked % 64 == 0 {
                 on_progress(report.entries_checked, report.locked_items.len(), &child_path);

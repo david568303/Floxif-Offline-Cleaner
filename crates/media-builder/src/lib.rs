@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+pub mod immunize;
 pub mod integrity;
 pub mod sha256;
 pub mod usb;

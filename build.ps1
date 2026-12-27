@@ -88,12 +88,12 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to build bios-kernel." }
 
 Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
 
-# 5. Build single self-contained Win7-11 GUI tool (embeds Shim + MM + MOK + signed EFI + Legacy BIOS)
-Write-Host "[5/6] Building all-in-one WinRestore-Builder.exe..." -ForegroundColor Yellow
+# 5. Build Win7-11 native EXEs (WinRestore-Builder.exe + standalone Floxif-Vaccine.exe)
+Write-Host "[5/6] Building WinRestore-Builder.exe & standalone Floxif-Vaccine.exe..." -ForegroundColor Yellow
 cargo build --package media-builder --release
 if ($LASTEXITCODE -ne 0) { throw "Failed to build media-builder." }
 
-# 6. Package into .\build\ and seal self-integrity SHA-256 hash
+# 6. Package into .\build\ and seal self-integrity SHA-256 hashes on both EXEs
 Write-Host "[6/6] Packaging & sealing self-integrity SHA-256 in .\build\ ..." -ForegroundColor Yellow
 $buildDir = Join-Path $PSScriptRoot "build"
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
@@ -101,47 +101,51 @@ New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $buildDir "BOOTX64.EFI")
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $buildDir "winrestore-prep.exe")
 
-$outExe = Join-Path $buildDir "WinRestore-Builder.exe"
-Copy-Item -Force "target\release\WinRestore-Builder.exe" $outExe
+function Seal-SelfIntegrityExe {
+    param([string]$SrcPath, [string]$OutPath)
+    Copy-Item -Force $SrcPath $OutPath
+    $bytes = [System.IO.File]::ReadAllBytes($OutPath)
+    $marker = [System.Text.Encoding]::ASCII.GetBytes("WRST_SELF_SHA256_SLOT_V1________")
 
-$bytes = [System.IO.File]::ReadAllBytes($outExe)
-$marker = [System.Text.Encoding]::ASCII.GetBytes("WRST_SELF_SHA256_SLOT_V1________")
+    $matches = @()
+    $searchPos = 0
+    $limit = $bytes.Length - 64
+    while ($searchPos -le $limit) {
+        $hit = [System.Array]::IndexOf($bytes, $marker[0], $searchPos, ($limit - $searchPos + 1))
+        if ($hit -lt 0) { break }
+        $ok = $true
+        for ($j = 1; $j -lt 32; $j++) {
+            if ($bytes[$hit + $j] -ne $marker[$j]) {
+                $ok = $false
+                break
+            }
+        }
+        if ($ok) { $matches += $hit }
+        $searchPos = $hit + 1
+    }
 
-$matches = @()
-$searchPos = 0
-$limit = $bytes.Length - 64
-while ($searchPos -le $limit) {
-    $hit = [System.Array]::IndexOf($bytes, $marker[0], $searchPos, ($limit - $searchPos + 1))
-    if ($hit -lt 0) { break }
-    $ok = $true
-    for ($j = 1; $j -lt 32; $j++) {
-        if ($bytes[$hit + $j] -ne $marker[$j]) {
-            $ok = $false
-            break
+    if ($matches.Count -ne 1) {
+        throw "Expected exactly 1 self-integrity marker in $OutPath, found $($matches.Count)."
+    }
+
+    $slotOffset = $matches[0] + 32
+    for ($k = 0; $k -lt 32; $k++) {
+        if ($bytes[$slotOffset + $k] -ne 0) {
+            throw "Self-integrity hash slot is not zeroed before sealing in $OutPath."
         }
     }
-    if ($ok) { $matches += $hit }
-    $searchPos = $hit + 1
+
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $digest = $sha.ComputeHash($bytes)
+    [System.Buffer]::BlockCopy($digest, 0, $bytes, $slotOffset, 32)
+    [System.IO.File]::WriteAllBytes($OutPath, $bytes)
+
+    $hex = ([System.BitConverter]::ToString($digest) -replace '-', '').ToLowerInvariant()
+    Write-Host "  Sealed $(Split-Path -Leaf $OutPath) SHA-256: $hex" -ForegroundColor Green
 }
 
-if ($matches.Count -ne 1) {
-    throw "Expected exactly 1 self-integrity marker in WinRestore-Builder.exe, found $($matches.Count)."
-}
+Seal-SelfIntegrityExe "target\release\WinRestore-Builder.exe" (Join-Path $buildDir "WinRestore-Builder.exe")
+Seal-SelfIntegrityExe "target\release\Floxif-Vaccine.exe" (Join-Path $buildDir "Floxif-Vaccine.exe")
 
-$slotOffset = $matches[0] + 32
-for ($k = 0; $k -lt 32; $k++) {
-    if ($bytes[$slotOffset + $k] -ne 0) {
-        throw "Self-integrity hash slot is not zeroed before sealing."
-    }
-}
-
-$sha = [System.Security.Cryptography.SHA256]::Create()
-$digest = $sha.ComputeHash($bytes)
-[System.Buffer]::BlockCopy($digest, 0, $bytes, $slotOffset, 32)
-[System.IO.File]::WriteAllBytes($outExe, $bytes)
-
-$hex = ([System.BitConverter]::ToString($digest) -replace '-', '').ToLowerInvariant()
-Write-Host "  Sealed self-integrity SHA-256: $hex" -ForegroundColor Green
-
-Write-Host "`nBuild complete! Single Dual-Boot (BIOS + UEFI Secure Boot Shim/MOK) output in .\build\:" -ForegroundColor Green
+Write-Host "`nBuild complete! Dual-Boot Builder + Standalone Vaccine in .\build\:" -ForegroundColor Green
 Get-ChildItem $buildDir | Select-Object Name, @{Name='SizeKB';Expression={[math]::Round($_.Length/1KB,1)}} | Format-Table -AutoSize
